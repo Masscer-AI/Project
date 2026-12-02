@@ -506,6 +506,7 @@ class PLDExpedientDocument(models.Model):
     extracted_payload = models.JSONField(default=dict, blank=True)
     extraction_error = models.CharField(max_length=500, blank=True, default="")
     curp_check = models.JSONField(default=dict, blank=True)
+    ine_check = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

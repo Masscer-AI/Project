@@ -36,6 +36,9 @@ _OFFICIAL_ID_ALIASES: dict[str, str] = {
     "folio": "document_number",
     "cic": "cic",
     "idmex": "cic",
+    "ocr": "ocr",
+    "numero_emision": "issue_number",
+    "numeroEmision": "issue_number",
     "vigencia": "validity_year",
     "fecha_expedicion": "issue_date",
     "fecha_vencimiento": "expiry_date",
@@ -86,41 +89,67 @@ def _set_path(payload: dict[str, Any], dotted: str, value: Any) -> None:
     current[parts[-1]] = value
 
 
-_IDMEX_RE = re.compile(r"IDMEX\d{10}<{2}(\d{13})", re.I)
+_IDMEX_RE = re.compile(r"IDMEX(\d{9})\d<{2}(\d{13})", re.I)
 _CLAVE_ELECTOR_RE = re.compile(r"[A-Za-z]")
 
 
+def _digits(value: Any) -> str:
+    return re.sub(r"\D", "", str(value or ""))
+
+
 def _apply_ine_idmex(data: dict[str, Any]) -> bool:
-    blobs = [data.get("mrz"), data.get("ocr_line"), data.get("document_number"), data.get("cic")]
+    blobs = [
+        data.get("mrz"),
+        data.get("ocr_line"),
+        data.get("ocr"),
+        data.get("document_number"),
+        data.get("cic"),
+    ]
     for row in data.get("provenances") or []:
         if isinstance(row, dict):
             blobs.append(row.get("texto_origen"))
             blobs.append(row.get("valor_extraido"))
     joined = " ".join(str(part) for part in blobs if part)
     match = _IDMEX_RE.search(re.sub(r"\s+", "", joined))
-    ine = match.group(1) if match else None
-    if not ine:
-        cic = data.get("cic")
-        if isinstance(cic, str) and cic.strip().isdigit():
-            ine = cic.strip()
-    if not ine:
+    cic = match.group(1) if match else ""
+    ocr = match.group(2) if match else ""
+    if not ocr:
+        raw_ocr = _digits(data.get("ocr") or data.get("ocr_line") or data.get("document_number"))
+        if len(raw_ocr) == 13:
+            ocr = raw_ocr
+    if not cic:
+        raw_cic = _digits(data.get("cic"))
+        if len(raw_cic) == 9:
+            cic = raw_cic
+        elif len(raw_cic) == 10:
+            cic = raw_cic[:9]
+        elif len(raw_cic) == 13 and not ocr:
+            ocr = raw_cic
+    if not cic and not ocr:
         return False
     changed = False
     current = data.get("document_number")
     if (
         isinstance(current, str)
         and current
-        and current != ine
+        and current != ocr
         and _CLAVE_ELECTOR_RE.search(current)
         and not data.get("citizen_identifier")
     ):
         data["citizen_identifier"] = current
         changed = True
-    if data.get("document_number") != ine:
-        data["document_number"] = ine
-        changed = True
-    if data.get("cic") != ine:
-        data["cic"] = ine
+    if ocr:
+        if data.get("document_number") != ocr:
+            data["document_number"] = ocr
+            changed = True
+        if data.get("ocr") != ocr:
+            data["ocr"] = ocr
+            changed = True
+        if not data.get("ocr_line"):
+            data["ocr_line"] = ocr
+            changed = True
+    if cic and data.get("cic") != cic:
+        data["cic"] = cic
         changed = True
     return changed
 

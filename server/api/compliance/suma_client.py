@@ -74,6 +74,14 @@ class SumaClient:
             {"id": request_id, "curp": curp},
         )
 
+    def validate_ine(self, *, request_id: str, **fields: str) -> dict:
+        body = {"id": request_id}
+        for key, value in fields.items():
+            text = str(value or "").strip()
+            if text:
+                body[key] = text
+        return self._post_json("/gov/ine", body)
+
     def _post_json(self, path: str, body: dict) -> dict:
         url = f"{self.base_url}{path}"
         response = requests.post(
@@ -114,5 +122,20 @@ class SumaClient:
                         "estatus": "Error",
                         "claveMensaje": "4",
                         "mensaje": " ".join(messages) or "CURP no valido",
+                    }
+                if path.rstrip("/").endswith("/gov/ine"):
+                    clave = "4"
+                    if "cic" in joined:
+                        clave = "5"
+                    elif "ocr" in joined:
+                        clave = "6"
+                    elif "elector" in joined:
+                        clave = "7"
+                    elif "emisi" in joined:
+                        clave = "8"
+                    return {
+                        "estatus": "Error",
+                        "claveMensaje": clave,
+                        "mensaje": " ".join(messages) or "Error de datos",
                     }
         raise SumaAPIError(response.status_code, response.text)

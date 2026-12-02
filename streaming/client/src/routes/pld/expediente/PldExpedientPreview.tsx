@@ -4,7 +4,11 @@ import { Button, Group, Loader, Modal, Stack, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconEye } from "@tabler/icons-react";
 import { fetchMyPldPacketPages, TMyPldExpedient, TPldDocumentSlot } from "../../../modules/apiCalls";
-import { curpCheckMessage, extractionSummary } from "./PldExtractionDebugModal";
+import {
+  curpCheckMessage,
+  extractionSummary,
+  ineCheckMessage,
+} from "./PldExtractionDebugModal";
 
 function asText(value: unknown): string {
   if (typeof value === "string" && value.trim()) return value.trim();
@@ -361,6 +365,7 @@ export function PldExpedientPreview({
             {uploadedSlots.map((slot) => {
               const summary = extractionSummary(slot.document?.extracted_payload);
               const curpCheck = curpCheckMessage(t, slot.document?.curp_check);
+              const ineCheck = ineCheckMessage(t, slot.document?.ine_check);
               const status =
                 slot.document?.extraction_status === "succeeded"
                   ? t("compliance-dossier-extracted")
@@ -373,6 +378,7 @@ export function PldExpedientPreview({
                   ) : null}
                   {summary ? <span className="pld-note">{summary}</span> : null}
                   {curpCheck ? <span className="pld-note">{curpCheck}</span> : null}
+                  {ineCheck ? <span className="pld-note">{ineCheck}</span> : null}
                   <span className="pld-kicker">{status}</span>
                 </div>
               );

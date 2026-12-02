@@ -82,18 +82,26 @@ class OfficialIdExtraction(ProvenanceMixin):
     document_number: str | None = Field(
         default=None,
         description=(
-            "ID-folio_clave: INE 13 digits after IDMEX and 10 digits on the reverse MRZ; "
+            "ID-folio_clave: INE OCR, 13 digits after << on the reverse MRZ; "
             "passport number otherwise. Not clave de elector."
         ),
     )
     cic: str | None = Field(
         default=None,
-        description="INE OCR: 13 digits after IDMEX and 10 digits on the reverse MRZ",
+        description="INE CIC: 9 digits after IDMEX on the reverse MRZ",
+    )
+    ocr: str | None = Field(
+        default=None,
+        description="INE OCR: 13 digits after << on the reverse MRZ",
     )
     ocr_line: str | None = None
     citizen_identifier: str | None = Field(
         default=None,
         description="INE clave de elector printed on the front",
+    )
+    issue_number: str | None = Field(
+        default=None,
+        description="INE numero de emision printed on the front",
     )
     issue_date: str | None = Field(default=None, description="ID-fecha_expedicion")
     validity_year: str | None = None

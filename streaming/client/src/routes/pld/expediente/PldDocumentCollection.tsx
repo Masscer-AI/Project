@@ -24,6 +24,7 @@ import {
 import {
   curpCheckMessage,
   extractionSummary,
+  ineCheckMessage,
   PldExtractionDebugModal,
 } from "./PldExtractionDebugModal";
 
@@ -71,6 +72,21 @@ function CurpCheckLine({
 }) {
   const { t } = useTranslation();
   const message = curpCheckMessage(t, check);
+  if (!message) return null;
+  return (
+    <Text size="xs" c="dimmed">
+      {message}
+    </Text>
+  );
+}
+
+function IneCheckLine({
+  check,
+}: {
+  check: Record<string, unknown> | undefined;
+}) {
+  const { t } = useTranslation();
+  const message = ineCheckMessage(t, check);
   if (!message) return null;
   return (
     <Text size="xs" c="dimmed">
@@ -336,6 +352,7 @@ export function PldDocumentCollection({
                 <>
                   <ExtractionSummary payload={slot.document.extracted_payload} />
                   <CurpCheckLine check={slot.document.curp_check} />
+                  <IneCheckLine check={slot.document.ine_check} />
                 </>
               )}
             </Stack>

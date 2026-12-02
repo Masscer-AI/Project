@@ -2408,7 +2408,8 @@ class ExtractionHydrateTests(SimpleTestCase):
         )
         filled = hydrate_extraction(empty, "id_representante")
         self.assertEqual(filled.document_number, "0485005767038")
-        self.assertEqual(filled.cic, "0485005767038")
+        self.assertEqual(filled.ocr, "0485005767038")
+        self.assertEqual(filled.cic, "172618181")
         self.assertEqual(filled.citizen_identifier, "RYRQBL83101627M000")
 
     def test_fills_curp_fields_from_spanish_provenances(self):

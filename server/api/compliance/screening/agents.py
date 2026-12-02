@@ -47,6 +47,9 @@ Reglas:
 - Si documents[].curp_check trae un resultado RENAPO, usalo. claveMensaje 1 es
   indisponible, no una CURP falsa. name_match mismatch abre aclaracion. No
   afirmes que se consulto RENAPO si curp_check esta vacio o skipped.
+- Si documents[].ine_check trae un resultado de lista nominal, usalo.
+  claveMensaje 1 o un desajuste de datos abre aclaracion. No afirmes que se
+  consulto la lista nominal si ine_check esta vacio o skipped.
 """.strip()
 
 
@@ -266,6 +269,7 @@ def _document_rows(entity) -> list[dict]:
                 "curp_check": (
                     doc.curp_check if isinstance(doc.curp_check, dict) else {}
                 ),
+                "ine_check": doc.ine_check if isinstance(doc.ine_check, dict) else {},
             }
         )
     return docs

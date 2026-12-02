@@ -105,6 +105,26 @@ export function curpCheckMessage(
   return null;
 }
 
+export function ineCheckMessage(
+  t: (key: string) => string,
+  check: Record<string, unknown> | undefined
+): string | null {
+  if (!check || typeof check !== "object") return null;
+  const status = filledText(check.status);
+  if (!status || status === "skipped") return null;
+  if (status === "pending") return t("compliance-ine-check-pending");
+  if (status === "failed") return t("compliance-ine-check-unavailable");
+  const result = asRecord(check.result) || {};
+  const clave = String(result.claveMensaje ?? "");
+  if (clave === "3") return t("compliance-ine-check-vote");
+  if (clave === "2") return t("compliance-ine-check-id");
+  if (clave === "1") return t("compliance-ine-check-expired");
+  if (["0", "4", "5", "6", "7", "8"].includes(clave)) {
+    return t("compliance-ine-check-mismatch");
+  }
+  return null;
+}
+
 export function extractionLines(
   payload: Record<string, unknown> | undefined
 ): { key: string; value: string }[] {

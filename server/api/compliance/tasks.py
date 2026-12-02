@@ -75,9 +75,12 @@ def extract_pld_expedient_document(document_id: str, language: str = "en"):
         ):
             return
         from api.compliance.curp_check import CURP_DOCUMENT_KINDS
+        from api.compliance.ine_check import INE_DOCUMENT_KINDS
 
         if doc.document_kind in CURP_DOCUMENT_KINDS:
             validate_pld_curp.delay(document_id)
+        if doc.document_kind in INE_DOCUMENT_KINDS:
+            validate_pld_ine.delay(document_id)
     except Exception as exc:
         if not PLDExpedientDocument.objects.filter(pk=document_id).exists():
             logger.warning(
@@ -141,6 +144,21 @@ def validate_pld_curp(document_id: str):
         ).get(pk=document_id)
     except (PLDExpedientDocument.DoesNotExist, ValueError):
         logger.warning("PLD document %s not found for CURP check", document_id)
+        return
+    validate_document(doc)
+
+
+@shared_task
+def validate_pld_ine(document_id: str):
+    from api.compliance.ine_check import validate_document
+    from api.compliance.models import PLDExpedientDocument
+
+    try:
+        doc = PLDExpedientDocument.objects.select_related("expedient").prefetch_related(
+            "expedient__documents"
+        ).get(pk=document_id)
+    except (PLDExpedientDocument.DoesNotExist, ValueError):
+        logger.warning("PLD document %s not found for INE check", document_id)
         return
     validate_document(doc)
 
