@@ -26,10 +26,11 @@ Keys use `kebab-case` (e.g. `confirm-remove-member-description`). Use `{{variabl
 
 ## Migrations
 
-- The developer runs migrations with `./taskfile.sh migrate`, which runs `makemigrations` and then `migrate`.
-- Never run `makemigrations` or `migrate` yourself, and never write schema migration files by hand.
-- After changing a model, stop and tell the developer which migration is needed.
-- A data migration (moving or fixing existing rows) is the one exception you may write by hand, and only after the developer agrees.
+- Generate and apply through `./taskfile.sh migrate` only (never `python manage.py migrate` or `makemigrations` on the host).
+- Prove first: `./taskfile.sh migrate --check` writes files and prints the unapplied plan without applying. Read each new file. If an operation is not additive (drop, rename, type change, `SET NOT NULL`, unique on existing rows), stop and ask.
+- Then apply with `./taskfile.sh migrate` and run the tests that touch those models.
+- Never write schema migration files by hand. A data migration (`RunPython`) is the exception, and only after the developer agrees.
+- Local Docker only. Do not migrate production or a shared remote.
 
 ## Feature flags
 

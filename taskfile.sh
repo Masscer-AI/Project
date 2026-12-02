@@ -24,6 +24,7 @@ usage() {
   echo "  ./taskfile.sh postgres -u user -p pass -d dbname"
   echo "  ./taskfile.sh fix-migrations"
   echo "  ./taskfile.sh migrate"
+  echo "  ./taskfile.sh migrate --check"
   echo "  ./taskfile.sh migrate_structure --dry-run"
   echo "  ./taskfile.sh test"
   echo "  ./taskfile.sh test api.document_templates"

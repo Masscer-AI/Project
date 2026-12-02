@@ -1,9 +1,37 @@
 ---
+description: Generate and apply Django migrations only after proving they are additive and reversible
 alwaysApply: true
 ---
 
-# Database Migrations
+# Database migrations
 
-- **Only the developer** is allowed to run migrations, or when permission is explicitly conceded.
-- Migrations must be run **only** via the `./migrate` command (never `python manage.py migrate` or `makemigrations` directly unless instructed).
-- When migration-related changes are needed, suggest the edits and remind the user to run `./migrate` themselves.
+Run migrations yourself. Do not leave them for the developer. Use only `./taskfile.sh migrate` (never `python manage.py migrate` or `makemigrations` on the host).
+
+## Prove, then apply
+
+1. Change the model.
+2. `./taskfile.sh migrate --check` — generates files, prints the unapplied plan, does **not** apply.
+3. Read each new file under `server/api/<app>/migrations/`. Confirm every operation is on the safe list below.
+4. If unsure, `docker exec masscer-django python manage.py sqlmigrate <app> <name>` and read the SQL.
+5. Only then `./taskfile.sh migrate`.
+6. Run the tests that touch those models (`./taskfile.sh test … --keepdb`).
+
+If `--check` would emit an unsafe operation, **stop**. Do not apply. Tell the user what would break and wait.
+
+## Safe without asking
+
+- `CreateModel`
+- `AddField` with `null=True` or a constant `default` (this feature’s `TextField(blank=True, default="")` shape)
+- `AddIndex` / `AddConstraint` that is **not** unique on an existing populated table
+
+## Stop and ask
+
+- `RemoveField`, `DeleteModel`, `RenameField`, `RenameModel`
+- `AlterField` that changes type, shortens a max length, or drops `null`
+- Unique or exclusion constraints on a table that already has rows
+- `RunPython` / `RunSQL` unless the user asked for a data migration
+- Anything whose SQL contains `DROP`, `ALTER COLUMN … TYPE`, or `SET NOT NULL` without a default
+
+Hand-written schema files are still forbidden. `makemigrations` writes them. A data migration (`RunPython`) is the exception, and only after the user agrees.
+
+This applies to the local Docker database only. Never migrate production or a shared remote from this rule.

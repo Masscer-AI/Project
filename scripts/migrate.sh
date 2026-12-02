@@ -2,6 +2,7 @@
 # Migrate script: runs Django management commands inside the Docker network.
 # Usage:
 #   ./migrate.sh                    - makemigrations + migrate
+#   ./migrate.sh --check            - makemigrations + print unapplied plan (does not apply)
 #   ./migrate.sh <app> <migration>  - revert to migration (e.g. ./migrate.sh ai_layers 0021)
 #   ./migrate.sh <app> zero         - unapply all migrations for app
 
@@ -72,6 +73,12 @@ if [ $# -eq 0 ]; then
     bash "${PROJECT_ROOT}/scripts/fix_migrations.sh"
     echo "Running migrate..."
     run_manage migrate
+elif [ "${1:-}" = "--check" ]; then
+    echo "Generating migrations (will not apply)..."
+    run_manage makemigrations
+    bash "${PROJECT_ROOT}/scripts/fix_migrations.sh"
+    echo "Unapplied plan (not applied):"
+    run_manage migrate --plan
 elif [ $# -eq 2 ]; then
     bash "${PROJECT_ROOT}/scripts/fix_migrations.sh"
     echo "Reverting $1 to migration $2..."
@@ -79,6 +86,7 @@ elif [ $# -eq 2 ]; then
 else
     echo "Usage:"
     echo "  ./migrate.sh                    # makemigrations + migrate"
+    echo "  ./migrate.sh --check            # makemigrations + plan, no apply"
     echo "  ./migrate.sh <app> <migration>  # revert (e.g. ./migrate.sh ai_layers 0021)"
     echo "  ./migrate.sh <app> zero         # unapply all for app"
     exit 1

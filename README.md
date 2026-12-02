@@ -48,7 +48,8 @@ This starts:
 ./taskfile.sh run -w
 
 # Django migrations inside the Docker network
-./taskfile.sh migrate
+./taskfile.sh migrate --check   # generate + print plan, do not apply
+./taskfile.sh migrate           # generate + apply after the plan looks safe
 
 # Deploy to AWS from Pulumi directory (direnv-friendly)
 cd pulumi && ./deploy.sh

@@ -17,7 +17,7 @@ Each Django app keeps its tests next to its code, in `tests.py` or `tests_<topic
 
 - The tests run against Postgres and need `DB_DIRECT_CONNECTION_STRING` in `.env`.
 - `--keepdb` reuses the test database, which makes reruns much faster.
-- Tests for a new model need its migration first. Per `conventions.md`, ask the developer to run it.
+- Tests for a new model need its migration first. Prove it with `./taskfile.sh migrate --check`, then apply with `./taskfile.sh migrate` (see `conventions.md`).
 - Some suites already fail on `master`. Before blaming your change, run the same suites with your changes stashed and compare the counts.
 
 ### Writing them
