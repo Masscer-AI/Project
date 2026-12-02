@@ -72,6 +72,39 @@ export function extractionSummary(
   return filledText(payload?.summary);
 }
 
+export function curpCheckMessage(
+  t: (key: string) => string,
+  check: Record<string, unknown> | undefined
+): string | null {
+  if (!check || typeof check !== "object") return null;
+  const status = filledText(check.status);
+  if (!status || status === "skipped") return null;
+  if (status === "pending") return t("compliance-curp-check-pending");
+  if (status === "failed") return t("compliance-curp-check-unavailable");
+  const results = Array.isArray(check.results) ? check.results : [];
+  const claves = results.map((row) => {
+    const item = asRecord(row);
+    return item ? String(item.claveMensaje ?? "") : "";
+  });
+  if (claves.some((clave) => clave === "3" || clave === "4")) {
+    return t("compliance-curp-check-invalid");
+  }
+  if (claves.some((clave) => clave === "1")) {
+    return t("compliance-curp-check-unavailable");
+  }
+  const names = results.map((row) => {
+    const item = asRecord(row);
+    return item ? String(item.name_match ?? "") : "";
+  });
+  if (names.some((value) => value === "mismatch")) {
+    return t("compliance-curp-check-mismatch");
+  }
+  if (claves.some((clave) => clave === "0")) {
+    return t("compliance-curp-check-match");
+  }
+  return null;
+}
+
 export function extractionLines(
   payload: Record<string, unknown> | undefined
 ): { key: string; value: string }[] {

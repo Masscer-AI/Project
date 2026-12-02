@@ -249,6 +249,12 @@ JAAK_API_EMAIL = os.environ.get("JAAK_API_EMAIL", "").strip()
 JAAK_API_PASSWORD = os.environ.get("JAAK_API_PASSWORD", "").strip()
 JAAK_WEBHOOK_SECRET = os.environ.get("JAAK_WEBHOOK_SECRET", "").strip()
 
+SUMA_CLIENT_ID = os.environ.get("SUMA_CLIENT_ID", "").strip()
+SUMA_CLIENT_SECRET = os.environ.get("SUMA_CLIENT_SECRET", "").strip()
+SUMA_BASE_URL = os.environ.get(
+    "SUMA_BASE_URL", "https://veridocid.azure-api.net/api"
+).rstrip("/")
+
 _s3_media_bucket = os.environ.get("AWS_STORAGE_BUCKET_NAME", "")
 if _s3_media_bucket:
     _s3_region = os.environ.get("AWS_S3_REGION_NAME", "us-east-1")

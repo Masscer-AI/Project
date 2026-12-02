@@ -1536,6 +1536,7 @@ def _document_payload(doc: PLDExpedientDocument) -> dict:
             doc.extracted_payload if isinstance(doc.extracted_payload, dict) else {}
         ),
         "extraction_error": doc.extraction_error or "",
+        "curp_check": doc.curp_check if isinstance(doc.curp_check, dict) else {},
     }
 
 

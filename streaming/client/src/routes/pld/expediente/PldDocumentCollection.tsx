@@ -22,6 +22,7 @@ import {
   uploadMyPldExpedientDocument,
 } from "../../../modules/apiCalls";
 import {
+  curpCheckMessage,
   extractionSummary,
   PldExtractionDebugModal,
 } from "./PldExtractionDebugModal";
@@ -59,6 +60,21 @@ function ExtractionSummary({
   return (
     <Text size="xs" c="dimmed">
       {summary}
+    </Text>
+  );
+}
+
+function CurpCheckLine({
+  check,
+}: {
+  check: Record<string, unknown> | undefined;
+}) {
+  const { t } = useTranslation();
+  const message = curpCheckMessage(t, check);
+  if (!message) return null;
+  return (
+    <Text size="xs" c="dimmed">
+      {message}
     </Text>
   );
 }
@@ -317,7 +333,10 @@ export function PldDocumentCollection({
                 </Text>
               )}
               {slot.document.extraction_status === "succeeded" && (
-                <ExtractionSummary payload={slot.document.extracted_payload} />
+                <>
+                  <ExtractionSummary payload={slot.document.extracted_payload} />
+                  <CurpCheckLine check={slot.document.curp_check} />
+                </>
               )}
             </Stack>
           ) : (

@@ -44,6 +44,9 @@ Reglas:
 - summary para la contraparte: neutro (faltan datos o expediente en revision).
 - human_notes interno para cumplimiento.
 - Nunca afirmes que se consulto una lista si no llamaste la herramienta.
+- Si documents[].curp_check trae un resultado RENAPO, usalo. claveMensaje 1 es
+  indisponible, no una CURP falsa. name_match mismatch abre aclaracion. No
+  afirmes que se consulto RENAPO si curp_check esta vacio o skipped.
 """.strip()
 
 
@@ -260,6 +263,9 @@ def _document_rows(entity) -> list[dict]:
                 "original_filename": doc.original_filename,
                 "extraction_status": doc.extraction_status,
                 "extracted": _compact_payload(payload),
+                "curp_check": (
+                    doc.curp_check if isinstance(doc.curp_check, dict) else {}
+                ),
             }
         )
     return docs

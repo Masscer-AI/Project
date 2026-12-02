@@ -2768,6 +2768,7 @@ export type TPldExpedientDocument = {
   extracted_at?: string | null;
   extracted_payload?: Record<string, unknown>;
   extraction_error?: string;
+  curp_check?: Record<string, unknown>;
 };
 
 export type TPldDocumentSlot = {
