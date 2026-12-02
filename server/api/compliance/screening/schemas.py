@@ -33,6 +33,7 @@ class ScreeningHit(BaseModel):
     strength: Literal["none", "weak", "strong", "exact"] = "weak"
     notes: str | None = None
     situation: str = ""
+    list_name: str = ""
 
 
 class ScreeningResult(BaseModel):

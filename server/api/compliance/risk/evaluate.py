@@ -124,7 +124,10 @@ def evaluate_risk_gate(entity, expedient) -> RiskGateResult:
             screening_class = "possible"
         if fiscal and fiscal_kind != "69b_definitivo":
             fiscal_kind = fiscal
-        if fiscal == "69b_presunto" and strength == "exact":
+        if fiscal == "org_list":
+            semaphore = max_semaphore(semaphore, "red")
+            reasons.append("org_list_hit")
+        elif fiscal == "69b_presunto" and strength == "exact":
             semaphore = max_semaphore(semaphore, "orange")
             reasons.append("sat_69b_presunto")
         elif fiscal == "69b_definitivo" and strength == "exact":

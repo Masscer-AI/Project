@@ -12,8 +12,10 @@ import {
   Loader,
   Menu,
   Modal,
+  MultiSelect,
   NativeSelect,
   Stack,
+  Switch,
   Table,
   Text,
   Textarea,
@@ -34,6 +36,7 @@ import {
   getUserOrganizations,
   patchOrganizationList,
   replaceOrganizationListFile,
+  suggestOrganizationListPldColumns,
   uploadOrganizationList,
 } from "../../modules/apiCalls";
 import type { TOrganization, TOrganizationList } from "../../types";
@@ -201,7 +204,18 @@ export function ListsTab({
   const [editModalOpened, editModalHandlers] = useDisclosure(false);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [editIsForPld, setEditIsForPld] = useState(false);
+  const [editNameColumns, setEditNameColumns] = useState<string[]>([]);
+  const [editRfcColumns, setEditRfcColumns] = useState<string[]>([]);
+  const [editColumns, setEditColumns] = useState<string[]>([]);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [suggestingPld, setSuggestingPld] = useState(false);
+
+  const selectedOrg = useMemo(
+    () => orgs.find((o) => String(o.id) === String(orgId)) ?? null,
+    [orgs, orgId]
+  );
+  const pldEnabled = Boolean(selectedOrg?.pld_access_enabled);
 
   const orgSelectData = useMemo(
     () =>
@@ -357,11 +371,48 @@ export function ListsTab({
     }
   };
 
-  const openEdit = (row: TOrganizationList) => {
+  const applyPldFromList = (list: TOrganizationList) => {
+    const columns = (list.config?.columns ?? []).map((col) => col.name);
+    setEditColumns(columns);
+    setEditIsForPld(Boolean(list.config?.is_for_pld ?? list.is_for_pld));
+    setEditNameColumns(list.config?.pld_columns?.name ?? []);
+    setEditRfcColumns(list.config?.pld_columns?.rfc ?? []);
+  };
+
+  const openEdit = async (row: TOrganizationList) => {
     setActiveList(row);
     setEditName(row.name);
     setEditDescription(row.description || "");
+    applyPldFromList(row);
     editModalHandlers.open();
+    if (!orgId || row.import_status !== "succeeded") return;
+    try {
+      const { list } = await getOrganizationList(orgId, row.id);
+      setActiveList(list);
+      applyPldFromList(list);
+    } catch {
+      /* keep the row we already have */
+    }
+  };
+
+  const suggestPldColumns = async () => {
+    if (!orgId || !activeList) return;
+    setSuggestingPld(true);
+    try {
+      const { pld_columns } = await suggestOrganizationListPldColumns(
+        orgId,
+        activeList.id
+      );
+      setEditNameColumns(pld_columns.name);
+      setEditRfcColumns(pld_columns.rfc);
+      if (pld_columns.name.length || pld_columns.rfc.length) {
+        setEditIsForPld(true);
+      }
+    } catch {
+      toast.error(t("org-list-pld-suggest-error"));
+    } finally {
+      setSuggestingPld(false);
+    }
   };
 
   const saveEdit = async () => {
@@ -371,14 +422,31 @@ export function ListsTab({
       toast.error(t("org-list-name-required"));
       return;
     }
+    if (pldEnabled && editIsForPld && !editNameColumns.length && !editRfcColumns.length) {
+      toast.error(t("org-list-pld-columns-required"));
+      return;
+    }
     setSavingEdit(true);
     const toastId = toast.loading(t("saving"));
     try {
-      const { list } = await patchOrganizationList(orgId, activeList.id, {
+      const body: {
+        name: string;
+        description: string;
+        is_for_pld?: boolean;
+        pld_columns?: { name: string[]; rfc: string[] };
+      } = {
         name,
         description: editDescription,
-      });
-      setLists((prev) => prev.map((x) => (x.id === list.id ? list : x)));
+      };
+      if (pldEnabled) {
+        body.is_for_pld = editIsForPld;
+        body.pld_columns = {
+          name: editNameColumns,
+          rfc: editRfcColumns,
+        };
+      }
+      const { list } = await patchOrganizationList(orgId, activeList.id, body);
+      setLists((prev) => prev.map((x) => (x.id === list.id ? { ...x, ...list } : x)));
       toast.success(t("org-list-saved"));
       editModalHandlers.close();
     } catch {
@@ -552,17 +620,24 @@ export function ListsTab({
                 <Group gap="sm" wrap="nowrap" align="flex-start">
                   <ListKindMark kind={kind} />
                   <Box style={{ flex: 1, minWidth: 0 }}>
-                    <Text
-                      fw={600}
-                      style={{
-                        cursor: row.import_status === "succeeded" ? "pointer" : undefined,
-                      }}
-                      onClick={() => {
-                        if (row.import_status === "succeeded") openPreview(row);
-                      }}
-                    >
-                      {row.name}
-                    </Text>
+                    <Group gap={6} wrap="wrap">
+                      <Text
+                        fw={600}
+                        style={{
+                          cursor: row.import_status === "succeeded" ? "pointer" : undefined,
+                        }}
+                        onClick={() => {
+                          if (row.import_status === "succeeded") openPreview(row);
+                        }}
+                      >
+                        {row.name}
+                      </Text>
+                      {row.is_for_pld ? (
+                        <Badge size="xs" variant="light" color="violet">
+                          {t("org-list-pld-badge")}
+                        </Badge>
+                      ) : null}
+                    </Group>
                     <Text size="sm" c="dimmed">
                       {row.original_filename}
                     </Text>
@@ -617,9 +692,16 @@ export function ListsTab({
                     <Group gap="sm" wrap="nowrap">
                       <ListKindMark kind={kind} />
                       <Box style={{ minWidth: 0 }}>
-                        <Text fw={600} lineClamp={1}>
-                          {row.name}
-                        </Text>
+                        <Group gap={6} wrap="nowrap">
+                          <Text fw={600} lineClamp={1}>
+                            {row.name}
+                          </Text>
+                          {row.is_for_pld ? (
+                            <Badge size="xs" variant="light" color="violet">
+                              {t("org-list-pld-badge")}
+                            </Badge>
+                          ) : null}
+                        </Group>
                         <Text size="sm" c="dimmed" lineClamp={1}>
                           {row.original_filename}
                         </Text>
@@ -687,6 +769,42 @@ export function ListsTab({
             autosize
             minRows={2}
           />
+          {pldEnabled && activeList?.import_status === "succeeded" ? (
+            <>
+              <Switch
+                label={t("org-list-use-for-pld")}
+                checked={editIsForPld}
+                onChange={(e) => setEditIsForPld(e.currentTarget.checked)}
+              />
+              <Text size="sm" c="dimmed">
+                {t("org-list-pld-help")}
+              </Text>
+              <MultiSelect
+                label={t("org-list-pld-name-columns")}
+                data={editColumns}
+                value={editNameColumns}
+                onChange={setEditNameColumns}
+                searchable
+                disabled={!editIsForPld}
+              />
+              <MultiSelect
+                label={t("org-list-pld-rfc-columns")}
+                data={editColumns}
+                value={editRfcColumns}
+                onChange={setEditRfcColumns}
+                searchable
+                disabled={!editIsForPld}
+              />
+              <Button
+                variant="default"
+                size="sm"
+                loading={suggestingPld}
+                onClick={suggestPldColumns}
+              >
+                {t("org-list-pld-suggest")}
+              </Button>
+            </>
+          ) : null}
           <Group justify="flex-end" mt="xs">
             <Button variant="default" onClick={editModalHandlers.close}>
               {t("cancel")}

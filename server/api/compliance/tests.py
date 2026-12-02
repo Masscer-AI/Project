@@ -2597,6 +2597,30 @@ class RiskGateTests(SimpleTestCase):
         self.assertTrue(result.ready_for_signature)
         self.assertEqual(result.screening_class, "none")
 
+    def test_org_list_hit_is_red(self):
+        from api.compliance.risk import evaluate_risk_gate
+
+        result = evaluate_risk_gate(
+            self._entity(),
+            self._expedient(
+                screening_payload={
+                    "verdict": "escalate",
+                    "hits": [
+                        {
+                            "list_slug": "org_list:11111111-1111-1111-1111-111111111111",
+                            "list_name": "Internos",
+                            "reference_number": "AAA080808HL8",
+                            "primary_name": "ACME",
+                            "strength": "exact",
+                        }
+                    ],
+                }
+            ),
+        )
+        self.assertEqual(result.semaphore, "red")
+        self.assertIn("org_list_hit", result.reasons)
+        self.assertFalse(result.ready_for_signature)
+
 
 class ScreeningRequestFilterTests(SimpleTestCase):
     def test_drops_ine_reconfirm_when_id_extracted(self):

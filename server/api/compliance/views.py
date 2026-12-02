@@ -55,21 +55,29 @@ def _watchlist_catalog():
     return catalog_rows()
 
 
-def _watchlist_search(request):
+def _watchlist_search(request, org=None):
+    from api.org_lists.pld import is_org_list_slug
+
     query = " ".join((request.GET.get("q") or "").split())
     if len(query) < 3 or len(query) > 200:
         return None, JsonResponse({"error": "invalid-query"}, status=400)
     list_slug = (request.GET.get("list") or "").strip()
-    if list_slug and list_slug not in WatchlistListSlug.values:
+    if (
+        list_slug
+        and list_slug not in WatchlistListSlug.values
+        and not is_org_list_slug(list_slug)
+    ):
         return None, JsonResponse({"error": "unknown-list"}, status=400)
     found = search_watchlists_impl(
         query.split(),
         list_slug=list_slug or None,
         limit=50,
+        organization_id=getattr(org, "id", None),
     )
     hits = [
         {
             "list_slug": hit.list_slug,
+            "list_name": hit.list_name,
             "primary_name": hit.primary_name,
             "reference_number": hit.reference_number,
             "situation": hit.situation,
@@ -1845,10 +1853,10 @@ class WatchlistUploadView(View):
 @method_decorator(token_required, name="dispatch")
 class WatchlistSearchView(View):
     def get(self, request, *args, **kwargs):
-        _, err = _org_or_404(request)
+        org, err = _org_or_404(request)
         if err:
             return err
-        payload, err = _watchlist_search(request)
+        payload, err = _watchlist_search(request, org)
         if err:
             return err
         return JsonResponse(payload, status=200)

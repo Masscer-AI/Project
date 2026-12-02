@@ -156,7 +156,8 @@ def _screening_lines(entity) -> list[str]:
             continue
         lines.append(
             f"- Coincidencia: {hit.get('primary_name') or 'sin nombre'} "
-            f"en {hit.get('list_slug') or 'lista'} ({hit.get('strength') or ''})"
+            f"en {hit.get('list_name') or hit.get('list_slug') or 'lista'} "
+            f"({hit.get('strength') or ''})"
         )
     if not hits and not any(
         int(row.get("hit_count") or 0) for row in checks if isinstance(row, dict)

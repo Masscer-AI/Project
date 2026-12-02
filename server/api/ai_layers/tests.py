@@ -990,6 +990,7 @@ class GenerateTextFileToolTests(SimpleTestCase):
         names = list_available_tools()
         self.assertIn("list_search", names)
         self.assertIn("read_list", names)
+        self.assertIn("search_watchlists", names)
         self.assertNotIn("list_organization_lists", names)
 
         search_only = {

@@ -7,7 +7,8 @@ from django.db import transaction
 from api.compliance.watchlists.normalize import build_search_document
 from api.org_lists.models import OrganizationList, OrganizationListRecord
 from api.org_lists.parse import build_config_from_table
-from api.org_lists.schemas import validate_list_config_for_storage
+from api.org_lists.pld import merge_pld_into_imported_config, pld_documents_for_row
+from api.org_lists.schemas import parse_list_config, validate_list_config_for_storage
 
 logger = logging.getLogger(__name__)
 
@@ -26,24 +27,34 @@ def replace_list_records(
     headers = parsed["headers"]
     rows = parsed["rows"]
     sheet_name = parsed.get("sheet_name")
+    previous_config = org_list.config
     if config is None:
-        config = build_config_from_table(headers, rows)
+        config = merge_pld_into_imported_config(
+            previous_config,
+            build_config_from_table(headers, rows),
+        )
     else:
         config = validate_list_config_for_storage(config)
     if sheet_name:
-        config = {**config, "sheet_name": sheet_name}
+        parsed_config = parse_list_config(config)
+        parsed_config.sheet_name = sheet_name
+        config = parsed_config.model_dump()
 
+    parsed_config = parse_list_config(config)
     OrganizationListRecord.objects.filter(organization_list=org_list).delete()
 
     batch: list[OrganizationListRecord] = []
     count = 0
     for idx, row in enumerate(rows, start=1):
+        name_doc, rfc_doc = pld_documents_for_row(row, parsed_config)
         batch.append(
             OrganizationListRecord(
                 organization_list=org_list,
                 position=idx,
                 data=row,
                 search_document=_search_document_for_row(row),
+                pld_name_document=name_doc,
+                pld_rfc_document=rfc_doc,
             )
         )
         if len(batch) >= 500:

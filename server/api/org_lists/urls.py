@@ -25,4 +25,9 @@ urlpatterns = [
         views.OrganizationListRecordsView.as_view(),
         name="org_list_records",
     ),
+    path(
+        "organizations/<uuid:org_id>/lists/<uuid:list_id>/pld-suggestion/",
+        views.OrganizationListPldSuggestionView.as_view(),
+        name="org_list_pld_suggestion",
+    ),
 ]

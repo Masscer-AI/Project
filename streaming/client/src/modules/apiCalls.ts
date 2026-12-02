@@ -350,7 +350,12 @@ export const getOrganizationList = async (
 export const patchOrganizationList = async (
   organizationId: string,
   listId: string,
-  body: { name?: string; description?: string }
+  body: {
+    name?: string;
+    description?: string;
+    is_for_pld?: boolean;
+    pld_columns?: { name: string[]; rfc: string[] };
+  }
 ) => {
   return makeAuthenticatedRequest<{ list: TOrganizationList }>(
     "PATCH",
@@ -368,6 +373,18 @@ export const replaceOrganizationListFile = async (
     "POST",
     `/v1/org-lists/organizations/${organizationId}/lists/${listId}/file/`,
     formData
+  );
+};
+
+export const suggestOrganizationListPldColumns = async (
+  organizationId: string,
+  listId: string
+) => {
+  return makeAuthenticatedRequest<{
+    pld_columns: { name: string[]; rfc: string[] };
+  }>(
+    "POST",
+    `/v1/org-lists/organizations/${organizationId}/lists/${listId}/pld-suggestion/`
   );
 };
 

@@ -377,3 +377,192 @@ class ListSearchToolTests(TestCase):
         )
         self.assertEqual(result.total, 0)
         self.assertIn("not found", result.message.lower())
+
+
+class OrgListPldTests(TestCase):
+    def setUp(self):
+        Currency.objects.get_or_create(name="Compute Unit", defaults={"one_usd_is": 1000})
+        self.client = Client()
+        self.owner = User.objects.create_user(username="pld-list-owner", password="x")
+        self.org = Organization.objects.create(
+            name="PLD List Org", owner=self.owner, pld_access_enabled=True
+        )
+        self.other = Organization.objects.create(
+            name="Other PLD Org", owner=self.owner, pld_access_enabled=True
+        )
+        self.owner_token = Token.objects.create(user=self.owner, token_type="permanent")
+        self.org_list = OrganizationList.objects.create(
+            organization=self.org,
+            name="Internos",
+            import_status=OrganizationList.ImportStatus.SUCCEEDED,
+        )
+
+    def _auth(self):
+        return {"HTTP_AUTHORIZATION": f"Token {self.owner_token.key}"}
+
+    def _seed_rows(self, *, is_for_pld=True):
+        from api.org_lists.schemas import OrganizationListConfig, PldColumns, ColumnConfig
+
+        self.org_list.config = OrganizationListConfig(
+            columns=[
+                ColumnConfig(name="rfc", examples=["AAA080808HL8"]),
+                ColumnConfig(name="nombre", examples=["Alpha SA"]),
+                ColumnConfig(name="ciudad", examples=["Monterrey"]),
+            ],
+            is_for_pld=is_for_pld,
+            pld_columns=PldColumns(name=["nombre"], rfc=["rfc"]),
+        ).model_dump()
+        self.org_list.save(update_fields=["config"])
+        OrganizationListRecord.objects.filter(organization_list=self.org_list).delete()
+        OrganizationListRecord.objects.create(
+            organization_list=self.org_list,
+            position=1,
+            data={
+                "rfc": "AAA080808HL8",
+                "nombre": "Alpha SA",
+                "ciudad": "Monterrey",
+            },
+            search_document="aaa080808hl8 alpha sa monterrey",
+            pld_name_document="alpha sa",
+            pld_rfc_document="aaa080808hl8",
+        )
+
+    def test_rfc_search_hits_marked_list_for_org_only(self):
+        from api.compliance.screening.search_tool import search_watchlists_impl
+
+        self._seed_rows()
+        found = search_watchlists_impl(
+            ["AAA080808HL8"],
+            organization_id=self.org.id,
+        )
+        slugs = [hit.list_slug for hit in found.hits]
+        self.assertTrue(any(slug.startswith("org_list:") for slug in slugs))
+        missed = search_watchlists_impl(
+            ["AAA080808HL8"],
+            organization_id=self.other.id,
+        )
+        self.assertFalse(
+            any(hit.list_slug.startswith("org_list:") for hit in missed.hits)
+        )
+
+    def test_unmarked_list_is_skipped(self):
+        from api.compliance.screening.search_tool import search_watchlists_impl
+
+        self._seed_rows(is_for_pld=False)
+        found = search_watchlists_impl(
+            ["AAA080808HL8"],
+            organization_id=self.org.id,
+        )
+        self.assertFalse(
+            any(hit.list_slug.startswith("org_list:") for hit in found.hits)
+        )
+
+    def test_name_search_skips_untagged_column(self):
+        from api.org_lists.pld import search_organization_pld_records
+
+        self._seed_rows()
+        rows = search_organization_pld_records(
+            organization_id=self.org.id,
+            terms=["monterrey"],
+            kind="name",
+        )
+        self.assertEqual(len(rows), 0)
+        rows = search_organization_pld_records(
+            organization_id=self.org.id,
+            terms=["alpha"],
+            kind="name",
+        )
+        self.assertEqual(len(rows), 1)
+
+    def test_patch_rejects_pld_when_org_disabled(self):
+        self.org.pld_access_enabled = False
+        self.org.save(update_fields=["pld_access_enabled"])
+        self._seed_rows(is_for_pld=False)
+        resp = self.client.patch(
+            f"/v1/org-lists/organizations/{self.org.id}/lists/{self.org_list.id}/",
+            data='{"is_for_pld": true, "pld_columns": {"name": ["nombre"], "rfc": ["rfc"]}}',
+            content_type="application/json",
+            **self._auth(),
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    def test_suggestion_tags_rfc_without_model(self):
+        from api.org_lists.suggest import suggest_pld_columns
+
+        self._seed_rows(is_for_pld=False)
+        with patch("api.org_lists.suggest._suggest_name_columns") as mock_names:
+            mock_names.return_value = ["nombre"]
+            result = suggest_pld_columns(self.org_list, billing_user_id=self.owner.id)
+        self.assertEqual(result["pld_columns"]["rfc"], ["rfc"])
+        mock_names.assert_called_once()
+
+    def test_suggestion_rfc_only_skips_model_when_no_name_candidates(self):
+        from api.org_lists.schemas import ColumnConfig, OrganizationListConfig
+        from api.org_lists.suggest import suggest_pld_columns
+
+        self.org_list.config = OrganizationListConfig(
+            columns=[ColumnConfig(name="rfc", examples=["AAA080808HL8"])],
+        ).model_dump()
+        self.org_list.save(update_fields=["config"])
+        with patch("api.org_lists.suggest._suggest_name_columns") as mock_names:
+            result = suggest_pld_columns(self.org_list)
+        self.assertEqual(result["pld_columns"]["rfc"], ["rfc"])
+        mock_names.assert_not_called()
+
+    def test_screening_merges_uploaded_hit_and_escalates(self):
+        from api.compliance.screening.agents import _merge_org_list_hits
+        from api.compliance.screening.schemas import ScreeningResult
+
+        output = ScreeningResult(verdict="clear", summary="ok", hits=[])
+        _merge_org_list_hits(
+            output,
+            [
+                {
+                    "list_slug": f"org_list:{self.org_list.id}",
+                    "list_name": "Internos",
+                    "reference_number": "AAA080808HL8",
+                    "primary_name": "Alpha SA",
+                }
+            ],
+        )
+        self.assertEqual(output.verdict, "escalate")
+        self.assertEqual(output.hits[0].strength, "exact")
+
+    def test_reimport_keeps_pld_columns(self):
+        from api.org_lists.persist import replace_list_records
+        from api.org_lists.parse import parse_tabular_upload
+        from api.org_lists.schemas import ColumnConfig, OrganizationListConfig, PldColumns
+
+        self.org_list.config = OrganizationListConfig(
+            columns=[
+                ColumnConfig(name="rfc"),
+                ColumnConfig(name="nombre"),
+            ],
+            is_for_pld=True,
+            pld_columns=PldColumns(name=["nombre"], rfc=["rfc"]),
+        ).model_dump()
+        self.org_list.save(update_fields=["config"])
+        parsed = parse_tabular_upload(
+            b"rfc,nombre,ciudad\nAAA080808HL8,Alpha SA,Monterrey\n",
+            filename="t.csv",
+            content_type="text/csv",
+        )
+        replace_list_records(self.org_list, parsed=parsed)
+        self.org_list.refresh_from_db()
+        self.assertTrue(self.org_list.config["is_for_pld"])
+        self.assertEqual(self.org_list.config["pld_columns"]["rfc"], ["rfc"])
+        rec = OrganizationListRecord.objects.get(organization_list=self.org_list)
+        self.assertIn("aaa080808hl8", rec.pld_rfc_document)
+        self.assertNotIn("monterrey", rec.pld_name_document)
+
+    def test_chat_tool_refuses_without_pld_access(self):
+        from api.ai_layers.tools.search_watchlists import search_watchlists_for_user
+
+        self.org.pld_access_enabled = False
+        self.org.save(update_fields=["pld_access_enabled"])
+        result = search_watchlists_for_user(
+            user_id=self.owner.id,
+            terms=["AAA080808HL8"],
+        )
+        self.assertIn("not available", result.message.lower())
+        self.assertEqual(result.hits, [])

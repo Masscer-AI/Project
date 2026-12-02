@@ -50,6 +50,8 @@ def classify_hit(hit: dict) -> tuple[str, str]:
     strength = str(hit.get("strength") or "weak")
     klass = "confirmed" if strength == "exact" else "possible"
     fiscal = ""
+    if slug.startswith("org_list:"):
+        return "confirmed", "org_list"
     if slug == "onu_csnu":
         fiscal = "onu"
     elif slug == "sat_69b_bis":

@@ -72,6 +72,8 @@ class OrganizationListRecord(models.Model):
     position = models.PositiveIntegerField()
     data = models.JSONField(default=dict, blank=True)
     search_document = models.TextField(blank=True, default="")
+    pld_name_document = models.TextField(blank=True, default="")
+    pld_rfc_document = models.TextField(blank=True, default="")
 
     class Meta:
         ordering = ["position"]

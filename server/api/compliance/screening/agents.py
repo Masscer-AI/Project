@@ -22,6 +22,7 @@ from api.compliance.screening.search_tool import (
     RFC_SEARCH_LISTS,
     search_watchlists_impl,
 )
+from api.org_lists.pld import is_org_list_slug, pld_list_catalog
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,8 @@ Reglas:
 - Distingue fuerza: exact (mismo RFC o nombre+fecha), strong, weak, none.
 - SAT situacion desvirtuado o sentencia favorable no es escalate por si sola.
 - ONU o SAT definitivo/presunto/firmes con coincidencia exacta => escalate.
+- Una coincidencia en una lista subida de la organizacion (list_slug org_list:...)
+  es escalate siempre.
 - La identificacion ya esta precalificada. No pidas confirmar ni volver a subir
   INE, CURP u otro documento que ya este en `documents`.
 - invitee_requests solo si un hit de lista es ambiguo y falta un dato que NO
@@ -102,6 +105,44 @@ def _rfcs_from_entity(entity) -> list[str]:
     return [row["rfc"] for row in screening_targets(entity)]
 
 
+def screening_name_queries(entity) -> list[str]:
+    seen: set[str] = set()
+    names: list[str] = []
+
+    def add(value):
+        text = " ".join(str(value or "").split())
+        key = text.casefold()
+        if not text or key in seen:
+            return
+        seen.add(key)
+        names.append(text)
+
+    for row in screening_targets(entity):
+        add(row["name"])
+    meta = entity.metadata if isinstance(entity.metadata, dict) else {}
+    add(meta.get("legal_name"))
+    add(meta.get("name"))
+    representative = (
+        meta.get("representative") if isinstance(meta.get("representative"), dict) else {}
+    )
+    add(
+        " ".join(
+            part.strip()
+            for part in (
+                representative.get("given_names"),
+                representative.get("surnames"),
+            )
+            if part and str(part).strip()
+        )
+    )
+    return names
+
+
+def _organization_id(entity):
+    org = getattr(entity, "organization", None)
+    return getattr(org, "id", None) if org else None
+
+
 def _record_search(log: list, result) -> None:
     log.append(
         {
@@ -114,13 +155,89 @@ def _record_search(log: list, result) -> None:
 
 def _deterministic_rfc_hits(entity, log: list | None = None) -> list[dict]:
     hits = []
+    organization_id = _organization_id(entity)
     for rfc in _rfcs_from_entity(entity):
-        result = search_watchlists_impl([rfc], list_slug=None)
+        result = search_watchlists_impl(
+            [rfc], list_slug=None, organization_id=organization_id
+        )
         if log is not None:
             _record_search(log, result)
         for hit in result.hits:
             hits.append(hit.model_dump(mode="json"))
     return hits[:40]
+
+
+def _deterministic_org_name_hits(entity, log: list | None = None) -> list[dict]:
+    from api.compliance.screening.search_tool import (
+        SearchWatchlistsResult,
+        _org_list_hit,
+    )
+    from api.org_lists.pld import org_list_slug, search_organization_pld_records
+
+    hits = []
+    organization_id = _organization_id(entity)
+    if organization_id is None:
+        return hits
+    for name in screening_name_queries(entity):
+        rows = search_organization_pld_records(
+            organization_id=organization_id,
+            terms=[name],
+            kind="name",
+            limit=20,
+        )
+        converted = [_org_list_hit(row) for row in rows]
+        if log is not None and converted:
+            _record_search(
+                log,
+                SearchWatchlistsResult(
+                    terms=[name],
+                    lists=list(
+                        dict.fromkeys(
+                            org_list_slug(row.organization_list_id) for row in rows
+                        )
+                    ),
+                    hits=converted,
+                ),
+            )
+        hits.extend(hit.model_dump(mode="json") for hit in converted)
+    return hits[:40]
+
+
+def _merge_org_list_hits(output, *hit_groups: list[dict]) -> None:
+    from api.compliance.screening.schemas import ScreeningHit
+
+    uploaded: list[dict] = []
+    for group in hit_groups:
+        for row in group:
+            if is_org_list_slug(row.get("list_slug")):
+                uploaded.append(row)
+    if not uploaded:
+        return
+    by_key = {
+        (hit.list_slug, hit.reference_number): index
+        for index, hit in enumerate(output.hits)
+    }
+    merged = list(output.hits)
+    for row in uploaded:
+        key = (str(row.get("list_slug") or ""), str(row.get("reference_number") or ""))
+        payload = {
+            "list_slug": key[0],
+            "reference_number": key[1],
+            "primary_name": str(row.get("primary_name") or ""),
+            "strength": "exact",
+            "situation": str(row.get("situation") or ""),
+            "list_name": str(row.get("list_name") or ""),
+        }
+        if key in by_key:
+            existing = merged[by_key[key]]
+            merged[by_key[key]] = existing.model_copy(
+                update={"strength": "exact", "list_name": payload["list_name"] or existing.list_name}
+            )
+        else:
+            by_key[key] = len(merged)
+            merged.append(ScreeningHit.model_validate(payload))
+    output.hits = merged
+    output.verdict = "escalate"
 
 
 _ID_REASK = re.compile(
@@ -172,6 +289,8 @@ def _filter_screening_requests(entity, specs: list) -> list:
 
 def build_screening_packet(entity, rfc_hits: list | None = None) -> str:
     exp = entity.current_expedient()
+    org_id = _organization_id(entity)
+    pld_names = [row["name"] for row in pld_list_catalog(org_id)] if org_id else []
     packet = {
         "person_type": entity.person_type,
         "declared": entity.metadata if isinstance(entity.metadata, dict) else {},
@@ -189,7 +308,7 @@ def build_screening_packet(entity, rfc_hits: list | None = None) -> str:
             }
             for row in (answers_packet(exp) if exp else [])
         ],
-        "lists_available": list(RFC_SEARCH_LISTS) + ["onu_csnu"],
+        "lists_available": list(RFC_SEARCH_LISTS) + ["onu_csnu"] + pld_names,
     }
     return json.dumps(packet, ensure_ascii=False, default=str)
 
@@ -203,9 +322,10 @@ def run_screening(entity) -> ScreeningResult:
     organization_id = getattr(org, "id", None) if org else None
     search_log: list[dict] = []
     rfc_hits = _deterministic_rfc_hits(entity, search_log)
+    org_name_hits = _deterministic_org_name_hits(entity, search_log)
     loop = AgentLoop.create(
         provider="openai",
-        tools=[make_search_watchlists_tool(search_log)],
+        tools=[make_search_watchlists_tool(search_log, organization_id=organization_id)],
         instructions=INSTRUCTIONS,
         model=PLD_EXTRACTION_MODEL_SLUG,
         output_schema=ScreeningResult,
@@ -251,6 +371,7 @@ def run_screening(entity) -> ScreeningResult:
         situation = hit.situation or str(row.get("situation") or "")
         enriched.append(hit.model_copy(update={"situation": situation}))
     output.hits = enriched
+    _merge_org_list_hits(output, rfc_hits, org_name_hits)
     output.searches = [ScreeningSearch.model_validate(row) for row in search_log]
     output.invitee_requests = _filter_screening_requests(
         entity, list(output.invitee_requests or [])
@@ -262,6 +383,8 @@ def run_screening(entity) -> ScreeningResult:
             output.verdict = "human_review"
         else:
             output.verdict = "clear"
+    if any(is_org_list_slug(hit.list_slug) for hit in output.hits):
+        output.verdict = "escalate"
     if not output.summary.strip():
         if output.invitee_requests:
             output.summary = "Necesitamos que confirmes algunos datos para continuar."

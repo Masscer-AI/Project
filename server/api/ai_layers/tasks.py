@@ -1578,6 +1578,13 @@ def conversation_agent_task(
                         "read_list is not enabled: do not try to dump an entire list into context."
                     )
                 instructions += " ".join(list_tool_lines)
+            if "search_watchlists" in (agent_tool_names or []):
+                instructions += (
+                    "\n\nWatchlist search is available via search_watchlists. "
+                    "Use it for sanctions, SAT, ONU, or this organization's uploaded "
+                    "PLD lists. Pass name tokens or a single RFC. Report the list name "
+                    "with each hit. This is separate from list_search (product catalogs)."
+                )
             if "explore_web" in (agent_tool_names or []):
                 instructions += (
                     "\n\nWeb search is available. "

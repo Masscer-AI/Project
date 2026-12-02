@@ -12,6 +12,9 @@ from api.authenticate.decorators.token_required import token_required
 from api.authenticate.models import Organization
 from api.org_lists.access import user_can_manage_org_lists
 from api.org_lists.models import OrganizationList, OrganizationListRecord
+from api.org_lists.pld import rebuild_pld_documents
+from api.org_lists.schemas import PldColumns, parse_list_config
+from api.org_lists.suggest import suggest_pld_columns
 from api.org_lists.tasks import process_organization_list_import
 from api.utils.error_response import error_response
 
@@ -28,6 +31,7 @@ def _list_to_dict(org_list: OrganizationList, *, include_config: bool = True) ->
         "original_filename": org_list.original_filename or "",
         "content_type": org_list.content_type or "",
         "file_size": org_list.file_size,
+        "is_for_pld": bool((org_list.config or {}).get("is_for_pld")),
         "created_at": org_list.created_at.isoformat() if org_list.created_at else None,
         "updated_at": org_list.updated_at.isoformat() if org_list.updated_at else None,
     }
@@ -142,6 +146,24 @@ class OrganizationListDetailView(View):
                 org_list.name = name
         if "description" in body:
             org_list.description = str(body.get("description") or "")
+        if "is_for_pld" in body or "pld_columns" in body:
+            if body.get("is_for_pld") and not getattr(org, "pld_access_enabled", False):
+                return JsonResponse(
+                    {"error": "PLD is not enabled for this organization"},
+                    status=400,
+                )
+            try:
+                config = parse_list_config(org_list.config)
+                if "is_for_pld" in body:
+                    config.is_for_pld = bool(body.get("is_for_pld"))
+                if "pld_columns" in body:
+                    config.pld_columns = PldColumns.model_validate(
+                        body.get("pld_columns") or {}
+                    )
+                org_list.config = parse_list_config(config.model_dump()).model_dump()
+            except Exception as exc:
+                return JsonResponse({"error": str(exc)}, status=400)
+            rebuild_pld_documents(org_list)
         org_list.save()
         return JsonResponse({"list": _list_to_dict(org_list)})
 
@@ -221,3 +243,25 @@ class OrganizationListRecordsView(View):
                 "records": [_record_to_dict(r) for r in records],
             }
         )
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(token_required, name="dispatch")
+class OrganizationListPldSuggestionView(View):
+    def post(self, request, org_id: str, list_id: str):
+        org = _get_org_or_403(request, org_id)
+        if isinstance(org, JsonResponse):
+            return org
+        if not getattr(org, "pld_access_enabled", False):
+            return JsonResponse(
+                {"error": "PLD is not enabled for this organization"},
+                status=400,
+            )
+        org_list = _get_list_or_404(org, list_id)
+        if isinstance(org_list, JsonResponse):
+            return org_list
+        suggestion = suggest_pld_columns(
+            org_list,
+            billing_user_id=getattr(org, "owner_id", None),
+        )
+        return JsonResponse(suggestion)

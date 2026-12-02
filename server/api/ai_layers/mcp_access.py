@@ -72,6 +72,7 @@ MCP_BASIC_TOOL_NAMES: tuple[str, ...] = (
     "read_knowledge_base_document",
     "list_search",
     "read_list",
+    "search_watchlists",
     "explore_web",
     "fetch_url",
 )

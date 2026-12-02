@@ -246,6 +246,11 @@ export type TOrganizationListColumnConfig = {
   can_be_empty: boolean;
 };
 
+export type TOrganizationListPldColumns = {
+  name: string[];
+  rfc: string[];
+};
+
 export type TOrganizationList = {
   id: string;
   organization_id: string;
@@ -257,9 +262,12 @@ export type TOrganizationList = {
   original_filename: string;
   content_type: string;
   file_size: number;
+  is_for_pld?: boolean;
   config?: {
     columns?: TOrganizationListColumnConfig[];
     sheet_name?: string | null;
+    is_for_pld?: boolean;
+    pld_columns?: TOrganizationListPldColumns;
   };
   created_at: string | null;
   updated_at: string | null;
