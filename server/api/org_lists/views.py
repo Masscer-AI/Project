@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import uuid
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import JsonResponse
 from django.utils.decorators import method_decorator
 from django.views import View
@@ -10,13 +11,20 @@ from django.views.decorators.csrf import csrf_exempt
 
 from api.authenticate.decorators.token_required import token_required
 from api.authenticate.models import Organization
+from api.messaging.attachment_access import user_can_access_attachment
+from api.messaging.models import MessageAttachment, attachment_display_name
 from api.org_lists.access import user_can_manage_org_lists
 from api.org_lists.models import OrganizationList, OrganizationListRecord
+from api.org_lists.parse import TabularParseError, detect_tabular_format
 from api.org_lists.pld import rebuild_pld_documents
 from api.org_lists.schemas import PldColumns, parse_list_config
 from api.org_lists.suggest import suggest_pld_columns
 from api.org_lists.tasks import process_organization_list_import
 from api.utils.error_response import error_response
+
+LIST_FROM_ATTACHMENT_ID_KEY = "organization_list_id"
+LIST_FROM_ATTACHMENT_ORG_KEY = "organization_list_organization_id"
+_FORMAT_EXTENSION = {"csv": ".csv", "xlsx": ".xlsx", "xls": ".xls"}
 
 
 def _list_to_dict(org_list: OrganizationList, *, include_config: bool = True) -> dict:
@@ -79,6 +87,69 @@ def _enqueue_import(org_list: OrganizationList) -> None:
     org_list.import_error = ""
     org_list.save(update_fields=["import_status", "import_error", "updated_at"])
     process_organization_list_import.delay(str(org_list.id))
+
+
+def _filename_with_format(name: str, fmt: str) -> str:
+    cleaned = (name or "list").replace("\\", "/").split("/")[-1].strip() or "list"
+    lower = cleaned.lower()
+    if lower.endswith((".csv", ".xlsx", ".xls", ".txt")):
+        return cleaned[:255]
+    ext = _FORMAT_EXTENSION.get(fmt, ".csv")
+    return f"{cleaned[: 255 - len(ext)]}{ext}"
+
+
+def _list_name_from_filename(filename: str) -> str:
+    base = filename.rsplit("/", 1)[-1]
+    if "." in base:
+        base = base.rsplit(".", 1)[0]
+    return base.strip()[:255]
+
+
+def _read_attachment_bytes(att: MessageAttachment) -> bytes:
+    field = att.file
+    if getattr(field, "_file", None) is not None:
+        try:
+            field.close()
+        except Exception:
+            pass
+        field._file = None
+    with field.open("rb") as handle:
+        return handle.read()
+
+
+def _linked_list_for_attachment(att: MessageAttachment, user) -> OrganizationList | None:
+    metadata = att.metadata if isinstance(att.metadata, dict) else {}
+    raw_id = metadata.get(LIST_FROM_ATTACHMENT_ID_KEY)
+    if not raw_id:
+        return None
+    org_list = (
+        OrganizationList.objects.select_related("organization")
+        .filter(id=raw_id)
+        .first()
+    )
+    if not org_list or not user_can_manage_org_lists(user, org_list.organization):
+        return None
+    return org_list
+
+
+def _remember_list_on_attachment(att: MessageAttachment, org_list: OrganizationList) -> None:
+    metadata = dict(att.metadata) if isinstance(att.metadata, dict) else {}
+    metadata[LIST_FROM_ATTACHMENT_ID_KEY] = str(org_list.id)
+    metadata[LIST_FROM_ATTACHMENT_ORG_KEY] = str(org_list.organization_id)
+    att.metadata = metadata
+    att.save(update_fields=["metadata"])
+
+
+def clear_attachment_list_links(list_id) -> None:
+    rows = MessageAttachment.objects.filter(
+        **{f"metadata__{LIST_FROM_ATTACHMENT_ID_KEY}": str(list_id)}
+    )
+    for att in rows.iterator():
+        metadata = dict(att.metadata) if isinstance(att.metadata, dict) else {}
+        metadata.pop(LIST_FROM_ATTACHMENT_ID_KEY, None)
+        metadata.pop(LIST_FROM_ATTACHMENT_ORG_KEY, None)
+        att.metadata = metadata
+        att.save(update_fields=["metadata"])
 
 
 @method_decorator(csrf_exempt, name="dispatch")
@@ -176,7 +247,9 @@ class OrganizationListDetailView(View):
             return org_list
         if org_list.file:
             org_list.file.delete(save=False)
+        list_id = org_list.id
         org_list.delete()
+        clear_attachment_list_links(list_id)
         return JsonResponse({"ok": True})
 
 
@@ -265,3 +338,82 @@ class OrganizationListPldSuggestionView(View):
             billing_user_id=getattr(org, "owner_id", None),
         )
         return JsonResponse(suggestion)
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(token_required, name="dispatch")
+class OrganizationListFromAttachmentView(View):
+    def post(self, request, org_id: str):
+        org = _get_org_or_403(request, org_id)
+        if isinstance(org, JsonResponse):
+            return org
+        try:
+            body = json.loads(request.body.decode("utf-8") or "{}")
+        except json.JSONDecodeError:
+            return JsonResponse({"error": "Invalid JSON"}, status=400)
+        if not isinstance(body, dict):
+            return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+        try:
+            attachment_id = uuid.UUID(str(body.get("attachment_id") or ""))
+        except (ValueError, TypeError, AttributeError):
+            return JsonResponse({"error": "attachment_id is required"}, status=400)
+
+        try:
+            att = MessageAttachment.objects.get(pk=attachment_id)
+        except MessageAttachment.DoesNotExist:
+            return JsonResponse({"error": "Attachment not found"}, status=404)
+        if not user_can_access_attachment(att, user=request.user):
+            return JsonResponse({"error": "Attachment not accessible"}, status=403)
+        if att.kind != "file" or not att.file:
+            return JsonResponse(
+                {"error": "Only CSV and Excel files can be saved as a list."},
+                status=400,
+            )
+
+        existing = _linked_list_for_attachment(att, request.user)
+        if existing:
+            payload = {"list": _list_to_dict(existing), "already_saved": True}
+            return JsonResponse(payload, status=200)
+
+        try:
+            raw = _read_attachment_bytes(att)
+        except Exception as exc:
+            return error_response(exc)
+        if not raw:
+            return JsonResponse({"error": "The file is empty."}, status=400)
+
+        display_name = attachment_display_name(att, "list.csv")
+        content_type = att.content_type or ""
+        try:
+            fmt = detect_tabular_format(raw, display_name, content_type)
+        except TabularParseError as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
+
+        filename = _filename_with_format(display_name, fmt)
+        requested = body.get("name")
+        if isinstance(requested, str) and requested.strip():
+            name = requested.strip()[:255]
+        else:
+            name = _list_name_from_filename(filename)
+        if not name:
+            return JsonResponse({"error": "name is required"}, status=400)
+
+        uploaded = SimpleUploadedFile(filename, raw, content_type=content_type)
+        org_list = OrganizationList(
+            organization=org,
+            name=name,
+            description="",
+            uploaded_by=request.user,
+        )
+        try:
+            _save_upload_file(org_list, uploaded)
+            org_list.save()
+            _remember_list_on_attachment(att, org_list)
+            _enqueue_import(org_list)
+        except Exception as exc:
+            return error_response(exc)
+        return JsonResponse(
+            {"list": _list_to_dict(org_list), "already_saved": False},
+            status=202,
+        )

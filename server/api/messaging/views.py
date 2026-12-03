@@ -930,10 +930,63 @@ def _widget_allow_visitor_attachments(widget: ChatWidget) -> bool:
         return False
     return bool(style.get("allow_visitor_attachments"))
 
+_TEXT_EXTENSIONS = {
+    "csv",
+    "tsv",
+    "json",
+    "jsonl",
+    "ndjson",
+    "md",
+    "markdown",
+    "txt",
+    "text",
+    "log",
+    "yml",
+    "yaml",
+    "xml",
+    "html",
+    "htm",
+    "css",
+    "js",
+    "jsx",
+    "mjs",
+    "cjs",
+    "ts",
+    "tsx",
+    "py",
+    "sql",
+    "ini",
+    "cfg",
+    "conf",
+    "toml",
+    "env",
+    "rst",
+    "tex",
+    "sh",
+    "bash",
+    "bat",
+    "ps1",
+    "svg",
+    "graphql",
+    "gql",
+}
+
+
+def _filename_text_ext(name: str) -> str:
+    base = (name or "").lower().rsplit("/", 1)[-1]
+    if "." not in base:
+        return ""
+    ext = base.rsplit(".", 1)[-1]
+    return ext if ext in _TEXT_EXTENSIONS else ""
+
+
 def _infer_data_url_attachment_ext(header: str, name: str, raw: bytes) -> str:
     """Resolve a storage extension from a data-URL header, filename, and magic bytes."""
     header = header or ""
     name = (name or "").lower()
+    named = _filename_text_ext(name)
+    if named:
+        return named
     ext = "bin"
     if "image/png" in header or "png" in header:
         ext = "png"
@@ -1043,6 +1096,13 @@ def _create_attachments_from_data_urls(request, conversation, user, attachments_
             content_type = "text/html"
         elif ext == "xml":
             content_type = "application/xml"
+        elif ext == "csv":
+            content_type = "text/csv"
+        elif ext == "json":
+            content_type = "application/json"
+        elif ext in _TEXT_EXTENSIONS:
+            header_type = header.split(";", 1)[0].replace("data:", "").strip().lower()
+            content_type = header_type if header_type.startswith("text/") else "text/plain"
         else:
             content_type = "application/octet-stream"
         raw_name = str(att.get("name") or "").strip().replace("\\", "/").split("/")[-1][:255]

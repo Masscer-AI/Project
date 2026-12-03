@@ -100,6 +100,7 @@ export function createAppServices(args: {
     { name: "RESEND_FROM_DOMAIN", value: "mail.masscer.ai" },
     { name: "GAMMA_EXPEDIENTE_TEMPLATE_ID", value: "g_ss07hpbni8ilyhy" },
     { name: "JAAK_API_BASE", value: "https://api.sandbox.jaak.ai/api/v1" },
+    { name: "SUMA_BASE_URL", value: config.sumaBaseUrl },
   ];
 
   const providerSecrets = [
@@ -116,6 +117,8 @@ export function createAppServices(args: {
     { name: "JAAK_API_EMAIL", valueFrom: args.providerParameterArns.jaakApiEmailArn },
     { name: "JAAK_API_PASSWORD", valueFrom: args.providerParameterArns.jaakApiPasswordArn },
     { name: "JAAK_WEBHOOK_SECRET", valueFrom: args.providerParameterArns.jaakWebhookSecretArn },
+    { name: "SUMA_CLIENT_ID", valueFrom: args.providerParameterArns.sumaClientIdArn },
+    { name: "SUMA_CLIENT_SECRET", valueFrom: args.providerParameterArns.sumaClientSecretArn },
     { name: "RESEND_API_KEY", valueFrom: args.providerParameterArns.resendApiKeyArn },
     { name: "WHATSAPP_GRAPH_API_TOKEN", valueFrom: args.providerParameterArns.whatsappGraphApiTokenArn },
     { name: "WHATSAPP_WEBHOOK_VERIFY_TOKEN", valueFrom: args.providerParameterArns.whatsappWebhookVerifyTokenArn },

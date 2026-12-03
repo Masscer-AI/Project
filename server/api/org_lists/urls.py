@@ -11,6 +11,11 @@ urlpatterns = [
         name="org_list_collection",
     ),
     path(
+        "organizations/<uuid:org_id>/lists/from-attachment/",
+        views.OrganizationListFromAttachmentView.as_view(),
+        name="org_list_from_attachment",
+    ),
+    path(
         "organizations/<uuid:org_id>/lists/<uuid:list_id>/",
         views.OrganizationListDetailView.as_view(),
         name="org_list_detail",

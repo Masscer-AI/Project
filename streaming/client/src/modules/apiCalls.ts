@@ -337,6 +337,21 @@ export const uploadOrganizationList = async (
   );
 };
 
+export const saveAttachmentAsOrganizationList = async (
+  organizationId: string,
+  attachmentId: string,
+  name: string
+) => {
+  return makeAuthenticatedRequest<{
+    list: TOrganizationList;
+    already_saved: boolean;
+  }>(
+    "POST",
+    `/v1/org-lists/organizations/${organizationId}/lists/from-attachment/`,
+    { attachment_id: attachmentId, name }
+  );
+};
+
 export const getOrganizationList = async (
   organizationId: string,
   listId: string

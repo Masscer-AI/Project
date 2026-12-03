@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -11,10 +12,15 @@ from django.utils import timezone
 from api.authenticate.models import Organization, Role, RoleAssignment, Token, UserProfile
 from api.compliance.watchlists.normalize import fold_text
 from api.consumption.models import Currency
+from api.messaging.models import Conversation, MessageAttachment
 from api.org_lists.models import OrganizationList, OrganizationListRecord
 from api.org_lists.parse import build_config_from_table, parse_tabular_upload
 from api.org_lists.persist import replace_list_records
 from api.org_lists.tasks import process_organization_list_import
+from api.org_lists.views import (
+    LIST_FROM_ATTACHMENT_ID_KEY,
+    LIST_FROM_ATTACHMENT_ORG_KEY,
+)
 
 
 class ParseCsvTests(SimpleTestCase):
@@ -170,6 +176,103 @@ class OrgListsApiTests(TestCase):
             **_auth(self.member_token),
         )
         self.assertEqual(resp.status_code, 403)
+
+    def _csv_attachment(self, *, name: str = "items.csv") -> MessageAttachment:
+        conversation = Conversation.objects.create(user=self.owner, organization=self.org)
+        return MessageAttachment.objects.create(
+            conversation=conversation,
+            user=self.owner,
+            kind="file",
+            content_type="text/csv",
+            metadata={"name": name},
+            file=SimpleUploadedFile(
+                name, b"id,name\n1,Alpha\n", content_type="text/csv"
+            ),
+        )
+
+    def _post_from_attachment(self, attachment_id, *, name: str | None = None, token=None):
+        body: dict = {"attachment_id": str(attachment_id)}
+        if name is not None:
+            body["name"] = name
+        return self.client.post(
+            f"/v1/org-lists/organizations/{self.org.id}/lists/from-attachment/",
+            data=json.dumps(body),
+            content_type="application/json",
+            **self._auth(token or self.owner_token),
+        )
+
+    @patch("api.org_lists.views.process_organization_list_import.delay")
+    def test_owner_saves_csv_attachment_as_list(self, mock_delay):
+        att = self._csv_attachment()
+        resp = self._post_from_attachment(att.id, name="Items")
+        self.assertEqual(resp.status_code, 202)
+        body = resp.json()
+        self.assertEqual(body["list"]["name"], "Items")
+        self.assertEqual(body["list"]["original_filename"], "items.csv")
+        self.assertFalse(body["already_saved"])
+        mock_delay.assert_called_once()
+        att.refresh_from_db()
+        self.assertEqual(att.metadata[LIST_FROM_ATTACHMENT_ID_KEY], body["list"]["id"])
+        self.assertEqual(
+            att.metadata[LIST_FROM_ATTACHMENT_ORG_KEY], str(self.org.id)
+        )
+
+        again = self._post_from_attachment(att.id, name="Items again")
+        self.assertEqual(again.status_code, 200)
+        self.assertTrue(again.json()["already_saved"])
+        self.assertEqual(again.json()["list"]["id"], body["list"]["id"])
+        self.assertEqual(
+            OrganizationList.objects.filter(organization=self.org).count(), 1
+        )
+        mock_delay.assert_called_once()
+
+    @patch("api.org_lists.views.process_organization_list_import.delay")
+    def test_attachment_list_name_defaults_to_filename(self, mock_delay):
+        att = self._csv_attachment(name="sdn ofac.csv")
+        resp = self._post_from_attachment(att.id)
+        self.assertEqual(resp.status_code, 202)
+        self.assertEqual(resp.json()["list"]["name"], "sdn ofac")
+        mock_delay.assert_called_once()
+
+    @patch("api.org_lists.views.process_organization_list_import.delay")
+    def test_non_tabular_attachment_is_rejected(self, mock_delay):
+        conversation = Conversation.objects.create(user=self.owner, organization=self.org)
+        att = MessageAttachment.objects.create(
+            conversation=conversation,
+            user=self.owner,
+            kind="file",
+            content_type="application/pdf",
+            metadata={"name": "note.pdf"},
+            file=SimpleUploadedFile(
+                "note.pdf", b"%PDF-1.4", content_type="application/pdf"
+            ),
+        )
+        resp = self._post_from_attachment(att.id, name="Note")
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(OrganizationList.objects.count(), 0)
+        mock_delay.assert_not_called()
+
+    def test_member_without_train_agents_cannot_save_attachment_as_list(self):
+        self.role.capabilities = []
+        self.role.save()
+        att = self._csv_attachment()
+        resp = self._post_from_attachment(att.id, name="Items", token=self.member_token)
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(OrganizationList.objects.count(), 0)
+
+    @patch("api.org_lists.views.process_organization_list_import.delay")
+    def test_deleting_list_clears_attachment_link(self, mock_delay):
+        att = self._csv_attachment()
+        created = self._post_from_attachment(att.id, name="Items")
+        list_id = created.json()["list"]["id"]
+        deleted = self.client.delete(
+            f"/v1/org-lists/organizations/{self.org.id}/lists/{list_id}/",
+            **self._auth(self.owner_token),
+        )
+        self.assertEqual(deleted.status_code, 200)
+        att.refresh_from_db()
+        self.assertNotIn(LIST_FROM_ATTACHMENT_ID_KEY, att.metadata)
+        mock_delay.assert_called_once()
 
 
 class OrgListRecordsApiTests(TestCase):

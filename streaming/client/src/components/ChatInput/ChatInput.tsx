@@ -66,15 +66,67 @@ interface ChatInputProps {
   composerMode?: "agent" | "human" | "readonly";
 }
 
-const CHAT_FILE_ACCEPT =
-  ".png,.jpeg,.jpg,.gif,.webp,.pdf,.txt,.html,.xml,.doc,.docx,.xls,.xlsx,.xlsm";
+const TEXT_EXTENSIONS = [
+  "csv",
+  "tsv",
+  "json",
+  "jsonl",
+  "ndjson",
+  "md",
+  "markdown",
+  "txt",
+  "text",
+  "log",
+  "yml",
+  "yaml",
+  "xml",
+  "html",
+  "htm",
+  "css",
+  "js",
+  "jsx",
+  "mjs",
+  "cjs",
+  "ts",
+  "tsx",
+  "py",
+  "sql",
+  "ini",
+  "cfg",
+  "conf",
+  "toml",
+  "env",
+  "rst",
+  "tex",
+  "sh",
+  "bash",
+  "bat",
+  "ps1",
+  "svg",
+  "graphql",
+  "gql",
+];
+
+const CHAT_FILE_ACCEPT = [
+  ".png,.jpeg,.jpg,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.xlsm",
+  TEXT_EXTENSIONS.map((ext) => `.${ext}`).join(","),
+  "text/*,application/json,application/ld+json,text/csv",
+].join(",");
 
 const allowedDocumentTypes = [
   "application/pdf",
   "text/plain",
   "text/html",
   "text/xml",
+  "text/csv",
   "application/xml",
+  "application/json",
+  "application/ld+json",
+  "application/csv",
+  "application/x-ndjson",
+  "application/yaml",
+  "application/x-yaml",
+  "application/javascript",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -97,15 +149,12 @@ const allowedChatExtensions = new Set([
   "gif",
   "webp",
   "pdf",
-  "txt",
-  "html",
-  "htm",
-  "xml",
   "doc",
   "docx",
   "xls",
   "xlsx",
   "xlsm",
+  ...TEXT_EXTENSIONS,
 ]);
 
 function chatFileExtension(name: string): string {
@@ -115,6 +164,7 @@ function chatFileExtension(name: string): string {
 }
 
 function isAllowedChatFile(file: File): boolean {
+  if (file.type.startsWith("text/")) return true;
   if (
     allowedImageTypes.includes(file.type) ||
     allowedDocumentTypes.includes(file.type)

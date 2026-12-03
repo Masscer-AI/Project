@@ -41,6 +41,9 @@ export interface AppConfig {
   jaakApiEmail: pulumi.Output<string>;
   jaakApiPassword: pulumi.Output<string>;
   jaakWebhookSecret: pulumi.Output<string>;
+  sumaClientId: pulumi.Output<string>;
+  sumaClientSecret: pulumi.Output<string>;
+  sumaBaseUrl: string;
   whatsappGraphApiToken: pulumi.Output<string>;
   whatsappWebhookVerifyToken: pulumi.Output<string>;
   googleOauthClientId: pulumi.Output<string>;
@@ -97,6 +100,9 @@ export function loadConfig(): AppConfig {
     jaakApiEmail: cfg.getSecret("jaakApiEmail") ?? pulumi.output(""),
     jaakApiPassword: cfg.getSecret("jaakApiPassword") ?? pulumi.output(""),
     jaakWebhookSecret: cfg.getSecret("jaakWebhookSecret") ?? pulumi.output(""),
+    sumaClientId: cfg.getSecret("sumaClientId") ?? pulumi.output(""),
+    sumaClientSecret: cfg.getSecret("sumaClientSecret") ?? pulumi.output(""),
+    sumaBaseUrl: (cfg.get("sumaBaseUrl") ?? "https://veridocid.azure-api.net/api").replace(/\/$/, ""),
     whatsappGraphApiToken: cfg.getSecret("whatsappGraphApiToken") ?? pulumi.output(""),
     whatsappWebhookVerifyToken: cfg.getSecret("whatsappWebhookVerifyToken") ?? pulumi.output(""),
     googleOauthClientId: pulumi.output(cfg.get("googleOauthClientId") ?? ""),

@@ -249,8 +249,13 @@ JAAK_API_EMAIL = os.environ.get("JAAK_API_EMAIL", "").strip()
 JAAK_API_PASSWORD = os.environ.get("JAAK_API_PASSWORD", "").strip()
 JAAK_WEBHOOK_SECRET = os.environ.get("JAAK_WEBHOOK_SECRET", "").strip()
 
-SUMA_CLIENT_ID = os.environ.get("SUMA_CLIENT_ID", "").strip()
-SUMA_CLIENT_SECRET = os.environ.get("SUMA_CLIENT_SECRET", "").strip()
+def _env_secret(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    return "" if value in {"", "__UNSET__"} else value
+
+
+SUMA_CLIENT_ID = _env_secret("SUMA_CLIENT_ID")
+SUMA_CLIENT_SECRET = _env_secret("SUMA_CLIENT_SECRET")
 SUMA_BASE_URL = os.environ.get(
     "SUMA_BASE_URL", "https://veridocid.azure-api.net/api"
 ).rstrip("/")

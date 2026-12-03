@@ -74,6 +74,8 @@ const parameterStore = createProviderParameters({
   jaakApiEmail: config.jaakApiEmail,
   jaakApiPassword: config.jaakApiPassword,
   jaakWebhookSecret: config.jaakWebhookSecret,
+  sumaClientId: config.sumaClientId,
+  sumaClientSecret: config.sumaClientSecret,
   whatsappGraphApiToken: config.whatsappGraphApiToken,
   whatsappWebhookVerifyToken: config.whatsappWebhookVerifyToken,
   googleOauthClientId: config.googleOauthClientId,

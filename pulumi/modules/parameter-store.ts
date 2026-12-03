@@ -15,6 +15,8 @@ export interface ProviderParameterArns {
   jaakApiEmailArn: pulumi.Output<string>;
   jaakApiPasswordArn: pulumi.Output<string>;
   jaakWebhookSecretArn: pulumi.Output<string>;
+  sumaClientIdArn: pulumi.Output<string>;
+  sumaClientSecretArn: pulumi.Output<string>;
   resendApiKeyArn: pulumi.Output<string>;
   whatsappGraphApiTokenArn: pulumi.Output<string>;
   whatsappWebhookVerifyTokenArn: pulumi.Output<string>;
@@ -38,6 +40,8 @@ export function createProviderParameters(args: {
   jaakApiEmail: pulumi.Input<string>;
   jaakApiPassword: pulumi.Input<string>;
   jaakWebhookSecret: pulumi.Input<string>;
+  sumaClientId: pulumi.Input<string>;
+  sumaClientSecret: pulumi.Input<string>;
   whatsappGraphApiToken: pulumi.Input<string>;
   whatsappWebhookVerifyToken: pulumi.Input<string>;
   googleOauthClientId: pulumi.Input<string>;
@@ -131,6 +135,18 @@ export function createProviderParameters(args: {
     value: normalizeSecret(args.jaakWebhookSecret),
   });
 
+  const sumaClientId = new aws.ssm.Parameter("suma-client-id-param", {
+    name: `${basePath}/SUMA_CLIENT_ID`,
+    type: "SecureString",
+    value: normalizeSecret(args.sumaClientId),
+  });
+
+  const sumaClientSecret = new aws.ssm.Parameter("suma-client-secret-param", {
+    name: `${basePath}/SUMA_CLIENT_SECRET`,
+    type: "SecureString",
+    value: normalizeSecret(args.sumaClientSecret),
+  });
+
   const resendApiKey = new aws.ssm.Parameter("resend-api-key-param", {
     name: `${basePath}/RESEND_API_KEY`,
     type: "SecureString",
@@ -191,6 +207,8 @@ export function createProviderParameters(args: {
     jaakApiEmail.arn,
     jaakApiPassword.arn,
     jaakWebhookSecret.arn,
+    sumaClientId.arn,
+    sumaClientSecret.arn,
     resendApiKey.arn,
     whatsappGraphApiToken.arn,
     whatsappWebhookVerifyToken.arn,
@@ -233,6 +251,8 @@ export function createProviderParameters(args: {
     jaakApiEmailArn: jaakApiEmail.arn,
     jaakApiPasswordArn: jaakApiPassword.arn,
     jaakWebhookSecretArn: jaakWebhookSecret.arn,
+    sumaClientIdArn: sumaClientId.arn,
+    sumaClientSecretArn: sumaClientSecret.arn,
     resendApiKeyArn: resendApiKey.arn,
     whatsappGraphApiTokenArn: whatsappGraphApiToken.arn,
     whatsappWebhookVerifyTokenArn: whatsappWebhookVerifyToken.arn,

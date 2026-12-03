@@ -25,6 +25,11 @@ import {
 } from "../../modules/apiCalls";
 import { TOrganizationRole, TTag } from "../../types";
 import { SaveToKnowledgeBaseButton, knowledgeBaseDocumentIdFromMetadata } from "./SaveToKnowledgeBase";
+import {
+  ORG_LIST_METADATA_KEY,
+  ORG_LIST_ORG_METADATA_KEY,
+  SaveAsListButton,
+} from "./SaveAsList";
 
 const MAX_ITEM_TAGS = 3;
 
@@ -478,6 +483,30 @@ export function AttachmentDetailsModal({
               : t("download")}
           </Button>
         ) : null}
+        <SaveAsListButton
+          attachmentId={attachmentId}
+          fileName={name}
+          contentType={contentType}
+          metadata={editor.item?.metadata || initialItem?.metadata}
+          preferredOrganizationId={
+            editor.item?.belongs_to?.organization_id ||
+            initialItem?.belongs_to?.organization_id
+          }
+          onSaved={(listId, organizationId) => {
+            const current = editor.item || initialItem;
+            if (!current) return;
+            const next = {
+              ...current,
+              metadata: {
+                ...(current.metadata || {}),
+                [ORG_LIST_METADATA_KEY]: listId,
+                [ORG_LIST_ORG_METADATA_KEY]: organizationId,
+              },
+            };
+            editor.setItem(next);
+            onUpdated?.(next);
+          }}
+        />
         <SaveToKnowledgeBaseButton
           attachmentId={attachmentId}
           type={mediaKind}

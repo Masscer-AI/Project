@@ -141,8 +141,19 @@ def _process_document(att, question: str) -> ReadAttachmentResult:
     filename = attachment_display_name(att, f"file_{att.id}")
 
     spreadsheet_text = _extract_spreadsheet_text_for_model(raw, filename, mime)
+    text_body = _extract_text_file_for_model(raw, filename, mime)
     is_xml = mime in {"application/xml", "text/xml"} or filename.lower().endswith(".xml")
-    if is_xml:
+    if text_body is not None and not is_xml:
+        content = [
+            {
+                "type": "input_text",
+                "text": (
+                    f"{question}\n\n<TEXT filename=\"{filename}\">\n"
+                    f"{text_body[:120000]}\n</TEXT>"
+                ),
+            }
+        ]
+    elif is_xml:
         xml_text = raw.decode("utf-8", errors="replace")
         content = [
             {
@@ -190,6 +201,57 @@ def _process_document(att, question: str) -> ReadAttachmentResult:
     except Exception as e:
         logger.exception("Error analyzing document %s", att.id)
         raise ValueError(f"Failed to analyze document: {str(e)}")
+
+
+_TEXT_FILE_EXTENSIONS = {
+    "csv",
+    "tsv",
+    "json",
+    "jsonl",
+    "ndjson",
+    "md",
+    "markdown",
+    "txt",
+    "text",
+    "log",
+    "yml",
+    "yaml",
+    "html",
+    "htm",
+    "css",
+    "js",
+    "jsx",
+    "mjs",
+    "cjs",
+    "ts",
+    "tsx",
+    "py",
+    "sql",
+    "ini",
+    "cfg",
+    "conf",
+    "toml",
+    "env",
+    "rst",
+    "tex",
+    "sh",
+    "bash",
+    "bat",
+    "ps1",
+    "svg",
+    "graphql",
+    "gql",
+}
+
+
+def _extract_text_file_for_model(raw: bytes, filename: str, mime: str) -> str | None:
+    name = (filename or "").lower()
+    ext = name.rsplit(".", 1)[-1] if "." in name else ""
+    mime_l = (mime or "").lower()
+    if ext not in _TEXT_FILE_EXTENSIONS and not mime_l.startswith("text/"):
+        if mime_l not in {"application/json", "application/ld+json", "application/csv"}:
+            return None
+    return raw.decode("utf-8", errors="replace")
 
 
 def _extract_spreadsheet_text_for_model(raw: bytes, filename: str, mime: str) -> str | None:

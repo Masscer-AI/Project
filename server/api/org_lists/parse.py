@@ -28,6 +28,10 @@ def _normalize_cell(value: Any) -> str:
     return str(value).strip()
 
 
+def detect_tabular_format(raw: bytes, filename: str, content_type: str) -> str:
+    return _detect_format(raw, filename, content_type)
+
+
 def _detect_format(raw: bytes, filename: str, content_type: str) -> str:
     name = (filename or "").lower()
     ext = ""
