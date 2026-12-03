@@ -2545,6 +2545,8 @@ export type TWatchlistSummary = {
 
 export type TWatchlistHit = {
   list_slug: string;
+  list_name?: string;
+  organization_id?: string;
   primary_name: string;
   reference_number: string;
   situation: string;
@@ -2567,6 +2569,36 @@ export const uploadComplianceWatchlist = async (listSlug: string, file: File) =>
     list_slug: string;
     record_count: number;
   }>("POST", "/v1/compliance/watchlists/upload/", body);
+};
+
+export type TWatchlistRecordPage = {
+  list_slug: string;
+  record_count: number;
+  date_generated: string;
+  columns: string[];
+  column_kind: "source" | "fields";
+  page: number;
+  page_size: number;
+  total: number;
+  records: { id: string; data: Record<string, string> }[];
+};
+
+export const getComplianceWatchlistRecords = async (
+  listSlug: string,
+  page = 1,
+  pageSize = 50,
+  query?: string
+) => {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
+  const q = (query || "").trim();
+  if (q) params.set("q", q);
+  return makeAuthenticatedRequest<TWatchlistRecordPage>(
+    "GET",
+    `/v1/compliance/watchlists/${encodeURIComponent(listSlug)}/records/?${params.toString()}`
+  );
 };
 
 export const searchComplianceWatchlists = async (query: string, listSlug: string) => {

@@ -22,6 +22,7 @@ from api.compliance.views import (
     PLDStartProcessView,
     PostalCodeLookupView,
     WatchlistCatalogView,
+    WatchlistRecordsView,
     WatchlistSearchView,
     WatchlistUploadView,
 )
@@ -78,6 +79,11 @@ urlpatterns = [
         "watchlists/search/",
         WatchlistSearchView.as_view(),
         name="watchlist_search",
+    ),
+    path(
+        "watchlists/<slug:list_slug>/records/",
+        WatchlistRecordsView.as_view(),
+        name="watchlist_records",
     ),
     path(
         "matrix/profiles/<uuid:profile_id>/",

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import {
@@ -27,6 +28,16 @@ import {
 
 function listLabel(t: (key: string, options?: { defaultValue: string }) => string, slug: string) {
   return t(`compliance-watchlist-${slug}`, { defaultValue: slug });
+}
+
+function orgListHref(hit: TWatchlistHit): string | null {
+  const prefix = "org_list:";
+  if (!hit.list_slug.startsWith(prefix) || !hit.list_name) return null;
+  const listId = hit.list_slug.slice(prefix.length);
+  const params = new URLSearchParams();
+  if (hit.organization_id) params.set("organization", hit.organization_id);
+  const query = params.toString();
+  return `/knowledge-base/lists/${encodeURIComponent(listId)}${query ? `?${query}` : ""}`;
 }
 
 function formatWhen(value: string, language: string) {
@@ -191,6 +202,16 @@ export function WatchlistsPanel() {
                   <Table.Td>
                     <Group gap="xs" wrap="nowrap">
                       <Text size="sm">{listLabel(t, row.list_slug)}</Text>
+                      {row.record_count > 0 ? (
+                        <Button
+                          component={Link}
+                          to={`/compliance/lists/${row.list_slug}`}
+                          size="xs"
+                          variant="subtle"
+                        >
+                          {t("org-list-preview")}
+                        </Button>
+                      ) : null}
                       {row.mode === "fetch" ? (
                         <FileButton
                           onChange={(file) => void uploadList(row.list_slug, file)}
@@ -329,11 +350,21 @@ export function WatchlistsPanel() {
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
-                    {hits.map((hit) => (
+                    {hits.map((hit) => {
+                      const listHref = orgListHref(hit);
+                      return (
                       <Table.Tr key={`${hit.list_slug}-${hit.reference_number}`}>
                         <Table.Td>{hit.primary_name || "—"}</Table.Td>
                         <Table.Td>{hit.reference_number}</Table.Td>
-                        <Table.Td>{listLabel(t, hit.list_slug)}</Table.Td>
+                        <Table.Td>
+                          {listHref ? (
+                            <Anchor component={Link} to={listHref} size="sm">
+                              {hit.list_name}
+                            </Anchor>
+                          ) : (
+                            listLabel(t, hit.list_slug)
+                          )}
+                        </Table.Td>
                         <Table.Td>
                           {hit.situation ? (
                             <Badge
@@ -354,7 +385,8 @@ export function WatchlistsPanel() {
                         </Table.Td>
                         <Table.Td>{hit.listed_on || "—"}</Table.Td>
                       </Table.Tr>
-                    ))}
+                      );
+                    })}
                   </Table.Tbody>
                 </Table>
               </Table.ScrollContainer>

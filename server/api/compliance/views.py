@@ -74,8 +74,9 @@ def _watchlist_search(request, org=None):
         limit=50,
         organization_id=getattr(org, "id", None),
     )
-    hits = [
-        {
+    hits = []
+    for hit in found.hits:
+        row = {
             "list_slug": hit.list_slug,
             "list_name": hit.list_name,
             "primary_name": hit.primary_name,
@@ -83,8 +84,9 @@ def _watchlist_search(request, org=None):
             "situation": hit.situation,
             "listed_on": hit.listed_on,
         }
-        for hit in found.hits
-    ]
+        if org is not None and is_org_list_slug(hit.list_slug):
+            row["organization_id"] = str(org.id)
+        hits.append(row)
     return {"truncated": found.truncated, "results": hits}, None
 
 
@@ -1861,4 +1863,32 @@ class WatchlistSearchView(View):
         payload, err = _watchlist_search(request, org)
         if err:
             return err
+        return JsonResponse(payload, status=200)
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(token_required, name="dispatch")
+class WatchlistRecordsView(View):
+    def get(self, request, list_slug: str, *args, **kwargs):
+        _, err = _org_or_404(request)
+        if err:
+            return err
+        from api.compliance.watchlists.browse import watchlist_record_page
+
+        try:
+            page = int(request.GET.get("page", "1"))
+        except ValueError:
+            page = 1
+        try:
+            page_size = int(request.GET.get("page_size", "50"))
+        except ValueError:
+            page_size = 50
+        payload = watchlist_record_page(
+            list_slug,
+            page=page,
+            page_size=page_size,
+            query=(request.GET.get("q") or "").strip(),
+        )
+        if payload is None:
+            return JsonResponse({"error": "unknown-list"}, status=404)
         return JsonResponse(payload, status=200)

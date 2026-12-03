@@ -167,6 +167,75 @@ class WatchlistCatalogApiTests(TestCase):
         self.assertEqual(unknown.status_code, 400)
         self.assertEqual(unknown.json()["error"], "unknown-list")
 
+    def test_records_page_shows_the_current_list(self):
+        response = self.client.get(
+            "/v1/compliance/watchlists/sat_69b/records/",
+            **self.auth,
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["column_kind"], "fields")
+        self.assertEqual(body["total"], 1)
+        self.assertEqual(body["records"][0]["data"]["name"], "Taller del Norte SA")
+        self.assertEqual(body["records"][0]["data"]["reference"], "TAN010101AAA")
+        missed = self.client.get(
+            "/v1/compliance/watchlists/sat_69b/records/",
+            {"q": "Vieja"},
+            **self.auth,
+        )
+        self.assertEqual(missed.json()["total"], 0)
+        found = self.client.get(
+            "/v1/compliance/watchlists/sat_69b/records/",
+            {"q": "Taller"},
+            **self.auth,
+        )
+        self.assertEqual(found.json()["total"], 1)
+
+    def test_source_table_keeps_the_file_columns(self):
+        snap = WatchlistSnapshot.objects.create(
+            list_slug=WatchlistListSlug.OFAC_SDN,
+            source_url="https://example.test/sdn.xml",
+            file_sha256="ofac-browse",
+            status=WatchlistSnapshotStatus.SUCCEEDED,
+            is_current=True,
+            record_count=1,
+        )
+        WatchlistRecord.objects.create(
+            snapshot=snap,
+            record_type="entity",
+            reference_number="36",
+            primary_name="AEROCARIBBEAN AIRLINES",
+            search_document=fold_text("AEROCARIBBEAN AIRLINES"),
+            raw={
+                "ent_num": "36",
+                "SDN_Name": "AEROCARIBBEAN AIRLINES",
+                "SDN_Type": "Entity",
+                "Program": "CUBA",
+            },
+        )
+        response = self.client.get(
+            "/v1/compliance/watchlists/ofac_sdn/records/",
+            **self.auth,
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["column_kind"], "source")
+        self.assertEqual(
+            body["columns"],
+            ["ent_num", "SDN_Name", "SDN_Type", "Program"],
+        )
+        self.assertEqual(
+            body["records"][0]["data"]["SDN_Name"],
+            "AEROCARIBBEAN AIRLINES",
+        )
+
+    def test_unknown_official_list_is_404(self):
+        response = self.client.get(
+            "/v1/compliance/watchlists/not-a-list/records/",
+            **self.auth,
+        )
+        self.assertEqual(response.status_code, 404)
+
     def test_member_without_compliance_access_is_blocked(self):
         member = User.objects.create_user(
             username="watchlist-member",
