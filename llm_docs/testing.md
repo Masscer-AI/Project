@@ -33,7 +33,7 @@ Each Django app keeps its tests next to its code, in `tests.py` or `tests_<topic
 
 ## Checking the running app
 
-The dev environment runs in Docker and is reachable at `https://app.charlytoc.dev`. Nginx serves the app and the Django API (`/v1/...`) on that same domain.
+The dev environment runs in Docker and is reachable at `https://localhost`. Nginx serves the app and the Django API (`/v1/...`) on that same domain.
 
 ### Containers and reloading
 
@@ -77,7 +77,7 @@ Ask the user for login details, or create a test user. Never write credentials i
 ### Calling the API as a user
 
 ```bash
-curl -s -X POST https://app.charlytoc.dev/v1/auth/login \
+curl -s -X POST https://localhost/v1/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"<email>","password":"<password>"}'
 ```
@@ -89,7 +89,7 @@ List the user's agents with `GET /v1/ai_layers/agents/`.
 ### Running an agent
 
 ```bash
-curl -s -X POST https://app.charlytoc.dev/v1/ai_layers/agent-task/conversation/ \
+curl -s -X POST https://localhost/v1/ai_layers/agent-task/conversation/ \
   -H "Authorization: Token $TOKEN" -H 'Content-Type: application/json' \
   -d '{
     "conversation_id": "<uuid>",
@@ -104,7 +104,7 @@ curl -s -X POST https://app.charlytoc.dev/v1/ai_layers/agent-task/conversation/ 
 Poll until `"active": false`:
 
 ```bash
-curl -s "https://app.charlytoc.dev/v1/ai_layers/agent-task/status/?conversation_id=<uuid>" \
+curl -s "https://localhost/v1/ai_layers/agent-task/status/?conversation_id=<uuid>" \
   -H "Authorization: Token $TOKEN"
 ```
 
@@ -124,7 +124,7 @@ There is no interactive browser. Use headless Chrome for screenshots, then open 
 ```bash
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu \
   --user-data-dir=<tmp-dir> --window-size=1280,800 --virtual-time-budget=8000 \
-  --screenshot=<out.png> "https://app.charlytoc.dev/<path>"
+  --screenshot=<out.png> "https://localhost/<path>"
 ```
 
 - `--dump-dom` instead of `--screenshot` prints the rendered HTML, which is useful for checking links.
