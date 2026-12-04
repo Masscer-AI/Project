@@ -211,9 +211,13 @@ def resolve_tools(tool_names: list[str], **context) -> list[dict]:
             logger.info("Resolved tool '%s' from %s", name, module_path)
         except Exception as e:
             logger.error(
-                "Failed to resolve tool '%s': %s. Skipping (agent will run without it).",
+                "Failed to resolve tool '%s': %s. Skipping (agent will run without it). "
+                "conversation=%s user_id=%s agent=%s",
                 name,
                 e,
+                context.get("conversation_id"),
+                context.get("user_id"),
+                context.get("agent_slug"),
             )
             continue
 

@@ -1342,12 +1342,31 @@ def conversation_agent_task(
                 for att in attachment_objects:
                     att.message = user_message
                     att.save(update_fields=["message"])
-            except Exception:
+            except Exception as exc:
+                logger.exception(
+                    "Failed to save user message conversation=%s status=%s "
+                    "widget_id=%s ws_number_id=%s has_whatsapp_peer=%s "
+                    "source=%s text_len=%s attachment_count=%s",
+                    conversation_id,
+                    conversation.status,
+                    conversation.chat_widget_id,
+                    conversation.ws_number_id,
+                    bool(conversation.whatsapp_user_number),
+                    (meta_update or {}).get("source") if isinstance(meta_update, dict) else None,
+                    len(user_message_text or ""),
+                    len(attachment_objects),
+                )
+                cause = f"{type(exc).__name__}: {exc}".replace("\n", " ")
+                if len(cause) > 500:
+                    cause = cause[:500] + "..."
                 emit_event("error", {"error": "Failed to save user message"})
                 from api.ai_layers.agent_task_helpers import clear_agent_task_active
 
                 clear_agent_task_active(conversation_id)
-                return {"status": "error", "error": "Failed to save user message"}
+                return {
+                    "status": "error",
+                    "error": f"Failed to save user message: {cause}",
+                }
 
         agents_by_slug = {
             a.slug: a
