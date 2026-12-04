@@ -59,6 +59,66 @@ export function parseDateForPicker(val: string | Date): Date {
   return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 12, 0, 0);
 }
 
+type ConversationOrderBy = NonNullable<TConversationFilters["orderBy"]>;
+
+function formatListDate(value: string | null | undefined): string {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleDateString();
+}
+
+function formatListDateTime(value: string | null | undefined): string {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleString(undefined, {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function SortHeader({
+  label,
+  column,
+  orderBy,
+  orderDir,
+  onSort,
+  miw,
+}: {
+  label: string;
+  column: ConversationOrderBy;
+  orderBy: ConversationOrderBy;
+  orderDir: "asc" | "desc";
+  onSort: (column: ConversationOrderBy) => void;
+  miw?: number;
+}) {
+  const active = orderBy === column;
+  return (
+    <Table.Th miw={miw} style={{ whiteSpace: "nowrap" }}>
+      <UnstyledButton onClick={() => onSort(column)}>
+        <Group gap={4} wrap="nowrap">
+          <Text size="sm" fw={600}>
+            {label}
+          </Text>
+          {active && orderDir === "desc" ? (
+            <IconChevronDown size={14} />
+          ) : null}
+          {active && orderDir === "asc" ? (
+            <IconChevronRight
+              size={14}
+              style={{ transform: "rotate(-90deg)" }}
+            />
+          ) : null}
+        </Group>
+      </UnstyledButton>
+    </Table.Th>
+  );
+}
+
 interface ConversationsTableProps {
   conversations: TConversation[];
   total: number;
@@ -148,7 +208,8 @@ export const ConversationsTable: React.FC<ConversationsTableProps> = ({
       scope: filters.scope ?? "org",
       search: "",
       userId: "",
-      sortBy: "newest",
+      orderBy: "last_interaction",
+      orderDir: "desc",
       dateFrom: null,
       dateTo: null,
       minMessages: 1,
@@ -160,7 +221,6 @@ export const ConversationsTable: React.FC<ConversationsTableProps> = ({
       wsNumberId: "",
       channel: "all",
       status: "all",
-      messagesSort: "none",
     });
   }, [filters.scope, onFiltersChange]);
 
@@ -170,11 +230,6 @@ export const ConversationsTable: React.FC<ConversationsTableProps> = ({
       value: String(u.id),
       label: u.label,
     })),
-  ];
-
-  const sortOptions = [
-    { value: "newest", label: t("newest-first") },
-    { value: "oldest", label: t("oldest-first") },
   ];
 
   const chatWidgetMap = useMemo(() => {
@@ -215,14 +270,18 @@ export const ConversationsTable: React.FC<ConversationsTableProps> = ({
     { value: "app", label: t("dashboard-channel-app") },
   ];
 
-  const toggleMessagesSort = () => {
-    const next =
-      filters.messagesSort === "none"
-        ? "desc"
-        : filters.messagesSort === "desc"
-          ? "asc"
-          : "none";
-    updateFilters({ messagesSort: next });
+  const orderBy = filters.orderBy ?? "last_interaction";
+  const orderDir = filters.orderDir ?? "desc";
+
+  const sortByColumn = (column: ConversationOrderBy) => {
+    if (orderBy === column) {
+      updateFilters({
+        orderBy: column,
+        orderDir: orderDir === "desc" ? "asc" : "desc",
+      });
+      return;
+    }
+    updateFilters({ orderBy: column, orderDir: "desc" });
   };
 
   const statusOptions = [
@@ -421,17 +480,6 @@ export const ConversationsTable: React.FC<ConversationsTableProps> = ({
             />
 
             <NativeSelect
-              label={t("sort-by")}
-              size="sm"
-              data={sortOptions}
-              value={filters.sortBy ?? "newest"}
-              onChange={(e) => {
-                const val = e.currentTarget.value as "newest" | "oldest";
-                updateFilters({ sortBy: val });
-              }}
-            />
-
-            <NativeSelect
               label={t("dashboard-channel")}
               size="sm"
               data={channelOptions.map((o) => ({ value: o.value, label: o.label }))}
@@ -575,7 +623,7 @@ export const ConversationsTable: React.FC<ConversationsTableProps> = ({
             </Group>
           )}
 
-          <Table.ScrollContainer minWidth={960}>
+          <Table.ScrollContainer minWidth={1100}>
             <Table highlightOnHover>
               <Table.Thead>
                 <Table.Tr>
@@ -597,24 +645,29 @@ export const ConversationsTable: React.FC<ConversationsTableProps> = ({
                   <Table.Th w={40} />
                   <Table.Th>{t("title")}</Table.Th>
                   <Table.Th miw={170}>{t("identity")}</Table.Th>
-                  <Table.Th>
-                    <UnstyledButton onClick={toggleMessagesSort}>
-                      <Group gap={4} wrap="nowrap">
-                        <Text size="sm" fw={600}>
-                          {t("messages")}
-                        </Text>
-                        {filters.messagesSort === "desc" ? (
-                          <IconChevronDown size={14} />
-                        ) : filters.messagesSort === "asc" ? (
-                          <IconChevronRight
-                            size={14}
-                            style={{ transform: "rotate(-90deg)" }}
-                          />
-                        ) : null}
-                      </Group>
-                    </UnstyledButton>
-                  </Table.Th>
-                  <Table.Th>{t("date")}</Table.Th>
+                  <SortHeader
+                    label={t("messages")}
+                    column="messages"
+                    orderBy={orderBy}
+                    orderDir={orderDir}
+                    onSort={sortByColumn}
+                  />
+                  <SortHeader
+                    label={t("last-interaction")}
+                    column="last_interaction"
+                    orderBy={orderBy}
+                    orderDir={orderDir}
+                    onSort={sortByColumn}
+                    miw={170}
+                  />
+                  <SortHeader
+                    label={t("created-at")}
+                    column="created_at"
+                    orderBy={orderBy}
+                    orderDir={orderDir}
+                    onSort={sortByColumn}
+                    miw={120}
+                  />
                   <Table.Th miw={108}>Status</Table.Th>
                   <Table.Th>{t("tags")}</Table.Th>
                   <Table.Th>{t("alerts")}</Table.Th>
@@ -715,14 +768,15 @@ export const ConversationsTable: React.FC<ConversationsTableProps> = ({
                             {conv.number_of_messages || 0}
                           </Text>
                         </Table.Td>
-                        <Table.Td>
+                        <Table.Td style={{ whiteSpace: "nowrap" }}>
                           <Text size="sm">
-                            {conv.created_at
-                              ? new Date(
-                                  conv.created_at
-                                ).toLocaleDateString()
-                              : "-"}
+                            {formatListDateTime(
+                              conv.last_message_at || conv.created_at
+                            )}
                           </Text>
+                        </Table.Td>
+                        <Table.Td style={{ whiteSpace: "nowrap" }}>
+                          <Text size="sm">{formatListDate(conv.created_at)}</Text>
                         </Table.Td>
                         <Table.Td miw={108} style={{ whiteSpace: "nowrap" }}>
                           <Badge
@@ -806,7 +860,7 @@ export const ConversationsTable: React.FC<ConversationsTableProps> = ({
                       </Table.Tr>
                       {isExpanded && (
                         <Table.Tr>
-                          <Table.Td colSpan={9} py="sm" px="md">
+                          <Table.Td colSpan={10} py="sm" px="md">
                             <Text size="sm" fw={500} mb={4}>
                               {t("summary")}
                             </Text>

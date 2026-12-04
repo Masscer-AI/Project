@@ -732,6 +732,8 @@ export type TConversationFilters = {
   search?: string;
   userId?: string;
   sortBy?: "newest" | "oldest";
+  orderBy?: "last_interaction" | "created_at" | "messages";
+  orderDir?: "asc" | "desc";
   dateFrom?: Date | null;
   dateTo?: Date | null;
   minMessages?: number;
@@ -776,9 +778,14 @@ export const getConversations = async (
   }
   if (filters.search) params.set("search", filters.search);
   if (filters.userId) params.set("user_id", filters.userId);
-  if (filters.sortBy) params.set("sort_by", filters.sortBy);
-  if (filters.messagesSort && filters.messagesSort !== "none") {
-    params.set("messages_sort", filters.messagesSort);
+  if (filters.orderBy) {
+    params.set("order_by", filters.orderBy);
+    params.set("order_dir", filters.orderDir ?? "desc");
+  } else {
+    if (filters.sortBy) params.set("sort_by", filters.sortBy);
+    if (filters.messagesSort && filters.messagesSort !== "none") {
+      params.set("messages_sort", filters.messagesSort);
+    }
   }
   if (filters.dateFrom) {
     const d = filters.dateFrom instanceof Date ? filters.dateFrom : new Date(filters.dateFrom);

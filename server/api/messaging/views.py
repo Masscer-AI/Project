@@ -3,6 +3,7 @@ from functools import reduce
 from operator import or_
 from django.utils import timezone
 from django.db.models import Q, Count
+from django.db.models.functions import Coalesce
 
 from django.contrib.auth.models import User
 from django.http import JsonResponse
@@ -151,7 +152,12 @@ def _get_conversation_for_user(request, conversation_id):
     """
     try:
         conversation = Conversation.objects.select_related(
-            "chat_widget", "ws_number"
+            "chat_widget",
+            "ws_number",
+            "ws_contact",
+            "ws_contact__user",
+            "ws_contact__user__profile",
+            "widget_visitor_session",
         ).get(id=conversation_id)
     except Conversation.DoesNotExist:
         return None, JsonResponse(
@@ -440,7 +446,10 @@ def _build_conversation_list_queryset(request, user):
                 alerts__alert_rule_id__in=rule_ids
             ).distinct()
 
-    conversations = conversations.annotate(msg_count=Count("messages"))
+    conversations = conversations.annotate(
+        msg_count=Count("messages"),
+        last_interaction_at=Coalesce("last_message_at", "created_at"),
+    )
     min_messages = request.GET.get("min_messages")
     if min_messages is not None and str(min_messages).strip().isdigit():
         min_val = max(1, int(min_messages))
@@ -451,18 +460,61 @@ def _build_conversation_list_queryset(request, user):
     if max_messages is not None and str(max_messages).isdigit():
         conversations = conversations.filter(msg_count__lte=int(max_messages))
 
-    sort_by = (request.GET.get("sort_by") or "newest").lower()
-    messages_sort = (request.GET.get("messages_sort") or "none").lower()
-    if messages_sort in ("asc", "desc"):
-        order = "msg_count" if messages_sort == "asc" else "-msg_count"
-        conversations = conversations.order_by(order, "-created_at")
-    else:
-        if sort_by == "oldest":
-            conversations = conversations.order_by("created_at", "id")
-        else:
-            conversations = conversations.order_by("-created_at", "-id")
+    order_by, direction, err = _conversation_list_order(request)
+    if err:
+        return err
+    conversations = conversations.order_by(
+        *_conversation_list_order_fields(order_by, direction)
+    )
 
     return conversations
+
+
+def _conversation_list_order(request):
+    """
+    Dashboard sends order_by. Older clients still send sort_by / messages_sort,
+    which keep sorting by creation time or message count.
+    """
+    order_by = (request.GET.get("order_by") or "").strip().lower()
+    order_dir = (request.GET.get("order_dir") or "").strip().lower()
+    messages_sort = (request.GET.get("messages_sort") or "none").lower()
+    sort_by = (request.GET.get("sort_by") or "").strip().lower()
+
+    if order_by:
+        if order_by not in ("last_interaction", "created_at", "messages"):
+            return None, None, JsonResponse(
+                {
+                    "message": "order_by must be one of: last_interaction, created_at, messages",
+                    "status": 400,
+                },
+                status=400,
+            )
+        if order_dir not in ("", "asc", "desc"):
+            return None, None, JsonResponse(
+                {"message": "order_dir must be asc or desc", "status": 400},
+                status=400,
+            )
+        return order_by, order_dir or "desc", None
+
+    if messages_sort in ("asc", "desc"):
+        return "messages", messages_sort, None
+    if sort_by == "oldest":
+        return "created_at", "asc", None
+    return "created_at", "desc", None
+
+
+def _conversation_list_order_fields(order_by: str, direction: str) -> tuple[str, ...]:
+    descending = direction != "asc"
+    tie = "-id" if descending else "id"
+    if order_by == "messages":
+        primary = "-msg_count" if descending else "msg_count"
+        secondary = "-last_interaction_at" if descending else "last_interaction_at"
+        return primary, secondary, tie
+    if order_by == "created_at":
+        primary = "-created_at" if descending else "created_at"
+        return primary, tie
+    primary = "-last_interaction_at" if descending else "last_interaction_at"
+    return primary, tie
 
 def _rate_limit_widget_request(
     *,

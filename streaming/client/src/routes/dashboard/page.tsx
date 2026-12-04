@@ -44,7 +44,12 @@ function filtersToParams(f: TConversationFilters): Record<string, string> {
   const p: Record<string, string> = {};
   if (f.scope && f.scope !== "org") p.scope = f.scope;
   if (f.status && f.status !== "all") p.status = f.status;
-  if (f.sortBy && f.sortBy !== "newest") p.sortBy = f.sortBy;
+  const orderBy = f.orderBy ?? "last_interaction";
+  const orderDir = f.orderDir ?? "desc";
+  if (orderBy !== "last_interaction" || orderDir !== "desc") {
+    p.orderBy = orderBy;
+    p.orderDir = orderDir;
+  }
   if (f.search) p.search = f.search;
   if (f.userId) p.userId = f.userId;
   if (f.dateFrom) p.dateFrom = f.dateFrom.toISOString().slice(0, 10);
@@ -57,16 +62,17 @@ function filtersToParams(f: TConversationFilters): Record<string, string> {
   if (f.chatWidgetId) p.chatWidgetId = f.chatWidgetId;
   if (f.wsNumberId) p.wsNumberId = f.wsNumberId;
   if (f.channel && f.channel !== "all") p.channel = f.channel;
-  if (f.messagesSort && f.messagesSort !== "none") p.messagesSort = f.messagesSort;
   return p;
 }
 
 function paramsToFilters(sp: URLSearchParams): TConversationFilters {
   const get = (k: string) => sp.get(k) ?? "";
+  const order = orderFromParams(sp);
   return {
     scope: (get("scope") || "org") as TConversationFilters["scope"],
     status: (get("status") || "all") as TConversationFilters["status"],
-    sortBy: (get("sortBy") || "newest") as TConversationFilters["sortBy"],
+    orderBy: order.orderBy,
+    orderDir: order.orderDir,
     search: get("search"),
     userId: get("userId"),
     dateFrom: get("dateFrom") ? parseDateForPicker(get("dateFrom")) : null,
@@ -79,8 +85,38 @@ function paramsToFilters(sp: URLSearchParams): TConversationFilters {
     chatWidgetId: get("chatWidgetId"),
     wsNumberId: get("wsNumberId"),
     channel: (get("channel") || "all") as TConversationFilters["channel"],
-    messagesSort: (get("messagesSort") || "none") as TConversationFilters["messagesSort"],
   };
+}
+
+function orderFromParams(sp: URLSearchParams): {
+  orderBy: NonNullable<TConversationFilters["orderBy"]>;
+  orderDir: NonNullable<TConversationFilters["orderDir"]>;
+} {
+  const orderBy = sp.get("orderBy");
+  const orderDir = sp.get("orderDir");
+  if (
+    orderBy === "last_interaction" ||
+    orderBy === "created_at" ||
+    orderBy === "messages"
+  ) {
+    return {
+      orderBy,
+      orderDir: orderDir === "asc" ? "asc" : "desc",
+    };
+  }
+  if (sp.get("messagesSort") === "asc") {
+    return { orderBy: "messages", orderDir: "asc" };
+  }
+  if (sp.get("messagesSort") === "desc") {
+    return { orderBy: "messages", orderDir: "desc" };
+  }
+  if (sp.get("sortBy") === "oldest") {
+    return { orderBy: "created_at", orderDir: "asc" };
+  }
+  if (sp.get("sortBy") === "newest") {
+    return { orderBy: "created_at", orderDir: "desc" };
+  }
+  return { orderBy: "last_interaction", orderDir: "desc" };
 }
 
 export default function DashboardPage() {

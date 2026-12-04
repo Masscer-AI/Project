@@ -59,6 +59,7 @@ export interface TConversation {
   chat_widget_id?: number | null;
   ws_number?: number | null;
   whatsapp_user_number?: string | null;
+  contact_display_name?: string | null;
   active_takeover?: TConversationActiveTakeover | null;
   is_anonymous_widget?: boolean;
   visitor_alias?: string | null;

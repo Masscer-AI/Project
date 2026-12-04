@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { useStore } from "../../modules/store";
 import { useIsFeatureEnabled } from "../../hooks/useFeatureFlag";
 import { IconDeviceFloppy, IconPlus, IconX } from "@tabler/icons-react";
+import { conversationCustomerLabel } from "../../utils/conversationCustomer";
 
 const MAX_CONVERSATION_TAGS = 3;
 
@@ -190,6 +191,10 @@ export const ConversationModal = ({
   const createdAtLabel = conversation.created_at
     ? new Date(conversation.created_at).toLocaleString()
     : null;
+  const customerLabel = conversationCustomerLabel(
+    conversation,
+    t("unknown-user")
+  );
 
   return (
     <>
@@ -215,6 +220,17 @@ export const ConversationModal = ({
         }}
       >
         <Stack gap="md">
+          {customerLabel && (
+            <div>
+              <Text size="sm" fw={500} mb={4}>
+                {t("conversation-customer")}
+              </Text>
+              <Text size="sm">
+                {customerLabel}
+              </Text>
+            </div>
+          )}
+
           {createdAtLabel && (
             <div>
               <Text size="sm" fw={500} mb={4}>

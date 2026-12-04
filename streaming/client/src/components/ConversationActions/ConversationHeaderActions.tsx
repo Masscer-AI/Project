@@ -3,6 +3,7 @@ import {
   Modal,
   Button,
   ActionIcon,
+  Badge,
   Group,
   Text,
   Tooltip,
@@ -15,6 +16,7 @@ import {
   IconTrash,
   IconDotsVertical,
   IconPencil,
+  IconBrandWhatsapp,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useIsFeatureEnabled } from "../../hooks/useFeatureFlag";
@@ -23,6 +25,7 @@ import { TConversation } from "../../types";
 import { ConversationModal } from "../ConversationModal/ConversationModal";
 import { ShareConversationModal } from "./ShareConversationModal";
 import { TrainOnConversationModal } from "./TrainOnConversationModal";
+import { conversationCustomerLabel } from "../../utils/conversationCustomer";
 
 export const ConversationHeaderActions = ({
   conversation,
@@ -58,6 +61,12 @@ export const ConversationHeaderActions = ({
 
   const canOpenEditor = readOnly || canEditConversationData;
   const hasMenuItems = canOpenEditor || canShare || canTrain || canDelete;
+  const customerLabel = conversationCustomerLabel(
+    conversation,
+    t("unknown-user")
+  );
+  const isWhatsappCustomer =
+    Boolean(conversation.whatsapp_user_number) || conversation.ws_number != null;
 
   const handleDelete = async () => {
     await deleteConversation(conversation.id);
@@ -115,6 +124,21 @@ export const ConversationHeaderActions = ({
         wrap="nowrap"
         style={{ minWidth: 0 }}
       >
+        {customerLabel && (
+          <Tooltip label={t("conversation-customer")}>
+            <Badge
+              size="sm"
+              variant="light"
+              color={isWhatsappCustomer ? "teal" : "violet"}
+              leftSection={
+                isWhatsappCustomer ? <IconBrandWhatsapp size={12} /> : undefined
+              }
+              style={{ flexShrink: 0, maxWidth: 280 }}
+            >
+              {customerLabel}
+            </Badge>
+          </Tooltip>
+        )}
         <div
           style={{
             minWidth: 0,

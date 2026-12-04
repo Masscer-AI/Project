@@ -181,6 +181,25 @@ class BigConversationSerializer(serializers.ModelSerializer):
             return None
         return f"visitor-{session.visitor_id[:8]}"
 
+    contact_display_name = serializers.SerializerMethodField()
+
+    def get_contact_display_name(self, obj):
+        contact = getattr(obj, "ws_contact", None)
+        if contact is None:
+            return None
+        name = (contact.display_name or "").strip()
+        if name:
+            return name
+        user = getattr(contact, "user", None)
+        if user is None:
+            return None
+        profile = getattr(user, "profile", None)
+        profile_name = (getattr(profile, "name", "") or "").strip()
+        if profile_name:
+            return profile_name
+        full = (user.get_full_name() or "").strip()
+        return full or user.username or None
+
 class WidgetConversationSummarySerializer(serializers.ModelSerializer):
     number_of_messages = serializers.SerializerMethodField()
     last_message_preview = serializers.SerializerMethodField()
