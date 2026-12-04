@@ -57,11 +57,13 @@ export const ChatHeader = ({
   right,
   agentsModal,
   hideAgents = false,
+  showAgents = true,
   onComplianceRestarted,
 }: {
   right?: React.ReactNode;
   agentsModal?: AgentsModalControls;
   hideAgents?: boolean;
+  showAgents?: boolean;
   onComplianceRestarted?: (conversation: TConversation) => void;
 }) => {
   const { t } = useTranslation();
@@ -94,7 +96,7 @@ export const ChatHeader = ({
         </section>
       }
     >
-        {!hideAgents && (
+        {!hideAgents && showAgents && (
           <AgentsModal
             opened={agentsModal?.opened}
             onOpen={agentsModal?.onOpen}

@@ -1,68 +1,54 @@
 # Configuración de Masscer
 
-Una vez seguiste todos los pasos de instalación ([Instalación de Herramientas Esenciales](./installations.md)), puedes configurar la aplicación para agregar credenciales de la base de datos, instalar las dependencias y ejecutar la aplicación.
+Cuando las [herramientas](./installations.md) ya están, clona el proyecto, completa `.env` y levanta la aplicación. En Windows usa Git Bash.
 
-## Clonar el proyecto
-
-1. Crear una carpeta en el desktop.
-2. Arrastrar la carpeta hacia el ícono de VSCode.
-3. Abrir una terminal de Bash en VSCode.
-
-> Puedes usar la combinación de teclas **Ctrl + `** para abrir la terminal. (La tecla backtick se encuentra debajo de la tecla **Esc**)
-
-4. Clonar el repositorio
+## 1. Clonar
 
 ```bash
-git clone https://github.com/Masscer-AI/Project.git .
+git clone https://github.com/Masscer-AI/Project.git
+cd Project
 ```
 
-5. Instalar las dependencias
+## 2. Completar las herramientas del host
 
 ```bash
 ./install.sh
 ```
 
-6. Instalar contenedores
-   > Esto creará un contenedor de PostgreSQL que es una base de datos relacional usada por Masscer para almacenar la información de los usuarios, agentes, conversaciones, etc.
+Si el script instaló uv o Node.js, cierra la terminal, abre otra y entra de nuevo a la carpeta del proyecto.
 
-```bash
-./createPostgres.sh -u USUARIO -p CONTRASEÑA -d NOMBREDELABASE
-```
-
-Este comando va a retornar cadenas de conexión. Usa la misma URL directa a Postgres para ambas variables (los contenedores reescriben `DB_CONNECTION_STRING` hacia PgBouncer; los tests usan `DB_DIRECT_CONNECTION_STRING` sin pooler):
-
-```bash
-postgres://USUARIO:CONTRASEÑA@localhost:5432/NOMBREDELABASE
-```
-
-7. Copiar el archivo `.env.example` a `.env`
+## 3. Variables de entorno
 
 ```bash
 cp .env.example .env
 ```
 
-8. Editar el archivo `.env` como mínimo con las credenciales de la base de datos y la OPENAI_API_KEY
+## 4. PostgreSQL y PgBouncer
+
+Docker tiene que estar en marcha.
+
+```bash
+./taskfile.sh postgres -u USUARIO -p CONTRASEÑA -d NOMBREDELABASE
+```
+
+El comando crea los dos contenedores e imprime las URLs. Pégalas en `.env`. Las dos usan el mismo valor: los contenedores reescriben `DB_CONNECTION_STRING` hacia PgBouncer, y los tests usan `DB_DIRECT_CONNECTION_STRING` directo a Postgres.
 
 ```bash
 DB_CONNECTION_STRING=postgres://USUARIO:CONTRASEÑA@localhost:5432/NOMBREDELABASE
 DB_DIRECT_CONNECTION_STRING=postgres://USUARIO:CONTRASEÑA@localhost:5432/NOMBREDELABASE
-OPENAI_API_KEY=sk-your-openai-key
 ```
 
-> Para agregar más credenciales, simplemente se reemplaza el valor de la variable en el archivo `.env` con el valor que se desea agregar. Asegúrate que se esté guardando el archivo `.env`, si estás en VSCode, puedes usar la combinación de teclas **Ctrl + S** para guardar el archivo.
+`LOGS_PASSWORD` ya viene en `.env.example`. `./taskfile.sh run` lo exige. Cámbialo si quieres otra clave para la pantalla de logs.
 
-9. Ejecutar la aplicación, contenedores, base de datos vectorial, construir el frontend.
+Para usar los modelos de OpenAI, reemplaza `OPENAI_API_KEY`. El resto de las claves del archivo se llenan cuando vas a usar esa función.
+
+## 5. Arrancar
 
 ```bash
-./init.sh
+./taskfile.sh run
 ```
 
-10. Ejecutar los workers en segundo plano
+Ese comando instala las dependencias de Python y de npm, construye el frontend y levanta Django, el worker de Celery, Celery beat, FastAPI, Nginx, Redis, Chroma y Dozzle.
 
-```bash
-./runWorkers.sh
-```
-
-
-
-
+- Aplicación: `http://localhost` (el puerto es `NGINX_PORT` en `.env`; en el ejemplo es 80)
+- Logs: `http://logs.localhost`

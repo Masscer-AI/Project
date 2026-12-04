@@ -1,167 +1,61 @@
-# 📌 Instalación de Herramientas Esenciales Masscer en Windows
+# Instalación de herramientas
 
-Para que Masscer pueda funcionar, se necesitan instalar ciertos lenguages de programación, herramientas de desarrollo, de conversión de documentos, una base de datos vectorial, base de datos normal. La creación de contenedores y configuración del proyecto se hace en base comandos, sin embargo, antes de usar esos comandos, se necesitan instalar ciertas herramientas para poder usarlos. También, antes de instalar Docker, se necesita instalar WSL (Windows Subsystem for Linux).
+Masscer corre en Docker. En la computadora solo hacen falta estas herramientas:
 
-## Lenguages de programación y desarrollo
+- Git
+- Docker
+- uv
+- Python 3.12
+- Node.js 20.19 o posterior dentro de la serie 20, o Node.js 22.12 o posterior
+- npm
 
-### 1️⃣ **WSL (Windows Subsystem for Linux)**
+`./install.sh` las revisa. Instala uv, Python 3.12 y Node.js 22 cuando faltan. Git y Docker usan su propio instalador: el script muestra el enlace y los pasos.
 
-WSL es una herramienta que permite ejecutar sistemas operativos Linux en Windows.
-
-🔗 [Descargar WSL](https://learn.microsoft.com/en-us/windows/wsl/install)
-
-1. Abrir una PowerShell como administrador.
-   ![Abrir PowerShell como administrador](./assets/run_powershell.png)
-2. Ejecutar el siguiente comando:
-
-   ```bash
-   wsl --install
-   ```
-
-   Esto inicializa el proceso de instalación de WSL.
-   ![Instalación de WSL](./assets/install_wsl.png)
-
-3. Add an user name and password to the WSL.
-   ![Agregar usuario y contraseña](./assets/user_and_pass_linux.png)
-
-4. Reiniciar la PC.
-
-### 2️⃣ **Docker**
-
-Docker es una herramienta que permite ejecutar contenedores dentro de un sistema operativo. Un contenedor es una aplicación encapsulada para que funcione sobre la infraestructura de Docker.
-
-1. 🔗 [Descargar Docker para Windows AMD 64 y seguir las instrucciones](https://www.docker.com/get-started/)
-
-### 3️⃣ **Python con Pyenv**
-
-Pyenv es una herramienta que permite instalar y administrar múltiples versiones de Python. De esta forma podemos instalar la versión que necesitemos para el proyecto.
-
-1. Abrir una PowerShell como administrador.
+En Windows, ejecútalo en Git Bash, la terminal que instala Git for Windows. No lo ejecutes en el Símbolo del sistema ni en PowerShell.
 
 ```bash
-Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/pyenv-win/pyenv-win/master/pyenv-win/install-pyenv-win.ps1" -OutFile "./install-pyenv-win.ps1"; &"./install-pyenv-win.ps1"
+./install.sh          # revisa e instala lo que puede
+./install.sh --check  # solo revisa, no instala nada
 ```
 
-> NOTA: En caso de dar un error, un modelo como GPT-4o puede ayudarte a solucionar el problema, será cuestión de correr otro comando para desactivar algo en Windows.
+Si instaló uv o Node.js, cierra esa terminal y abre otra antes de seguir. La configuración del proyecto está en [setup.md](./setup.md).
 
-2. Instalar Python 3.12.7
+## Git y Docker, a mano
+
+Git hace falta para clonar el repositorio, así que va antes de `./install.sh`.
+
+- Windows: [Git for Windows](https://git-scm.com/download/win)
+- macOS: [Git](https://git-scm.com/download/mac), o `xcode-select --install`
+- Linux: [Git](https://git-scm.com/download/linux)
+
+Docker tiene que estar instalado y en marcha. El script no lo instala.
+
+- Windows: [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/). Pide WSL2. En una PowerShell de administrador: `wsl --install`. Reinicia, instala Docker Desktop, ábrelo y espera a que diga que está corriendo. Guía de WSL: [Instalar WSL](https://learn.microsoft.com/en-us/windows/wsl/install).
+- macOS: [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/). Ábrelo y espera a que esté corriendo.
+- Linux: [Docker Engine](https://docs.docker.com/engine/install/).
+
+## uv, Python y Node.js
+
+Dentro del repositorio:
 
 ```bash
-pyenv install 3.12.7
+./install.sh
 ```
 
-3. Hacer que Pyenv use la versión 3.12.8
+- uv instala y usa Python 3.12. No hace falta pyenv ni el instalador de python.org.
+- Node.js 22 queda en `~/.local/node` si la versión actual no le sirve a Vite 7. npm viene con Node.js.
 
-```bash
-pyenv global 3.12.7
-```
+## Qué no se instala
 
-4. Verificar la instalación de Python
-   Abre una terminal y escribe:
+Estas herramientas ya no forman parte de la preparación de la máquina:
 
-```bash
-python --version
-```
+- pyenv
+- Ollama
+- Visual C++ Build Tools
+- Pandoc. Ya está en la imagen de Django. La exportación de documentos es Word (`.docx`).
+- MiKTeX
+- FFmpeg
 
-### 4. Node.js LTS
+Un editor, por ejemplo VS Code, es opcional.
 
-NodeJs permite ejecutar JavaScript en el servidor. Esto es muy útil para el desarrollo de aplicaciones web.
-
-- Ir a [node.js.org](https://nodejs.org/es) y descargar la versión LTS.
-- Ejecutar el instalador.
-- Verificar la instalación de Node.js
-  ```bash
-  node --version
-  ```
-
-### 5. Git
-
-Git es una herramienta de control de versiones. Esto es muy útil para el desarrollo de aplicaciones web.
-
-- Ir a [git-scm.com](https://git-scm.com/) y descargar el instalador.
-- Ejecutar el instalador.
-- Verificar la instalación de Git
-
-```bash
-git --version
-```
-
-### 6️⃣ **Ollama** (IA Local)
-
-Ollama es una herramienta que te permite ejecutar modelos de IA en tu computadora.
-
-- 🔗 [Descargar Ollama para Windows](https://ollama.com/download)
-- Ejecutar el instalador.
-- Verificar la instalación de Ollama
-
-```bash
-ollama --version
-```
-
-### 7️⃣ **Visual C++ Build Tools**
-
-🔗 [Descargar](https://visualstudio.microsoft.com/es/visual-cpp-build-tools/)
-
-1. Descarga e instala **Build Tools for Visual Studio**.
-2. Asegúrate de incluir **C++ build tools** (Pesa aproximadamente 7GB).
-3. Presiona el botón de "Instalar" y espera a que termine la instalación.
-
-### 8️⃣ **VSCode**
-
-VSCode es un editor de código fuente, en él se pueden editar los archivos de código de la aplicación.
-🔗 [Descargar](https://code.visualstudio.com/download)
-
-1. Descargar el instalador para tu sistema operativo.
-2. Ejecutar el instalador.
-3. Asegurarse de marcar las casillas para agregar el comando `code` a la ruta de tu sistema operativo. Agregar un ícono a tu escritorio. Y todas las demás de esta sección.
-
-## Herramientas de conversión
-
-### 1️⃣ **Pandoc** (Conversión de Documentos)
-
-Pandoc es una herramienta de conversión de documentos
-, permite convertir entre distintos formatos, por ejemplo: de HTML a PDF, de Markdown a HTML, de Markdown a PDF, etc.
-
-- Ir a [Links de descarga de Pandoc](https://github.com/jgm/pandoc/releases/tag/3.6.3)
-- Descargar el instalador para tu sistema operativo. Si estás en Windows, descarga el archivo `.msi`.
-- Ejecutar el instalador.
-- Verificar la instalación de Pandoc
-
-```bash
-pandoc --version
-```
-
----
-
-### 2️⃣ **MiKTeX** (Para LaTeX)
-
-MiKTeX es una herramienta de procesamiento de texto que permite crear documentos en LaTeX. LaTeX es un sistema de composición de textos que permite crear documentos con fórmulas matemáticas, gráficos, etc. Esta herramienta la usa Pandoc para convertir documentos a PDF.
-🔗 [Descargar MiKTeX](https://miktex.org/download)
-
-1. Ve al enlace y descarga el instalador para tu sistema operativo.
-2. Sigue las instrucciones del asistente de instalación.
-3. Asegúrate de marcar la opción de "Install missing packages on-the-fly".
-4. ¡Listo! Puedes probar con `pdflatex --version` en la terminal.
-
----
-
-## 4️⃣ **FFmpeg** (Multimedia)
-
-FFmpeg es una herramienta de procesamiento de multimedia. Con ella se puede hacer uso de los dispositivos de audio de la computadora para reproducir audios. También permita la conversión de formatos de audio.
-
-- Abre una terminal de PowerShell como administrador.
-- Ejecuta el siguiente comando:
-
-```powershell
-winget install "FFmpeg (Essentials Build)"
-```
-
-Para verificar:
-
-```bash
-ffmpeg -version
-```
-
-> Una vez llegaste hasta acá, ya todos los requerimientos estarán instalados en la computadora, y habría que configurar la aplicación.
-
-Sigue los pasos de [configuración](./setup.md) para que puedas usar la aplicación.
+Cuando `./install.sh` marque todo como listo, sigue con la [configuración](./setup.md).

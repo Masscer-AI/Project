@@ -153,7 +153,9 @@ def _get_conversation_for_user(request, conversation_id):
     try:
         conversation = Conversation.objects.select_related(
             "chat_widget",
+            "organization",
             "ws_number",
+            "ws_number__organization",
             "ws_contact",
             "ws_contact__user",
             "ws_contact__user__profile",

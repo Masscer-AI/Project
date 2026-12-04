@@ -129,6 +129,67 @@ def resolve_whatsapp_sender_access(
     return WhatsAppSenderAccessResult(allowed=False, user=None)
 
 
+def member_for_whatsapp_phone(organization, phone_digits: str) -> User | None:
+    """Organization member whose profile phones match this WhatsApp number."""
+    if organization is None:
+        return None
+    phone = _digits_only(phone_digits)
+    if not phone:
+        return None
+    return _match_user_by_phone(iter_organization_member_users(organization), phone)
+
+
+def conversation_member(conversation) -> User | None:
+    """
+    Member behind a WhatsApp thread.
+
+    A linked contact wins. Otherwise match the visitor phone against member
+    profile numbers in the conversation's organization.
+    """
+    contact = getattr(conversation, "ws_contact", None)
+    if contact is not None and getattr(contact, "user_id", None):
+        return contact.user
+    phone = (getattr(conversation, "whatsapp_user_number", None) or "").strip()
+    if not phone:
+        return None
+    org = getattr(conversation, "organization", None)
+    if org is None:
+        ws_number = getattr(conversation, "ws_number", None)
+        org = getattr(ws_number, "organization", None) if ws_number is not None else None
+    return member_for_whatsapp_phone(org, phone)
+
+
+def link_unlinked_contacts_for_profile(profile) -> int:
+    """
+    Point unlinked WhatsApp contacts at this member when their number was just
+    saved on the profile. Contacts already linked to someone else stay put.
+    Only lines this member can see (their organization, or a line they own).
+    """
+    from django.db.models import Q
+
+    from api.whatsapp.conversations import organization_ids_accessible_by_user
+
+    user_id = getattr(profile, "user_id", None)
+    if not user_id:
+        return 0
+    keys = parse_phone_numbers(
+        getattr(profile, "_phone_numbers", None)
+    ).as_whatsapp_match_set()
+    if not keys:
+        return 0
+
+    user = profile.user
+    org_ids = organization_ids_accessible_by_user(user)
+    scope = Q(ws_number__user_id=user_id)
+    if org_ids:
+        scope |= Q(ws_number__organization_id__in=org_ids)
+
+    return WSContact.objects.filter(
+        user_id__isnull=True,
+        number__in=list(keys),
+    ).filter(scope).update(user_id=user_id)
+
+
 def ensure_ws_contact_for_inbound(
     ws_number: WSNumber,
     phone_digits: str,

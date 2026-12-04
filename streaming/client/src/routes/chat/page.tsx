@@ -111,6 +111,11 @@ export default function ChatView() {
     activeConversation.user_id !== loaderData.user.id;
   const isWidgetConversation = activeConversation?.chat_widget_id != null;
   const isWhatsappConversation = Boolean(activeConversation?.whatsapp_user_number);
+  const isOwnConversation =
+    loaderData.user?.id != null &&
+    activeConversation?.user_id === loaderData.user.id &&
+    !isWidgetConversation &&
+    !isWhatsappConversation;
   const isViewerBase =
     isForeignConversation || isWidgetConversation || isWhatsappConversation;
   const canReplaceAgent =
@@ -821,6 +826,7 @@ export default function ChatView() {
       <div className="flex min-h-0 flex-col h-screen w-full md:mx-auto md:max-w-[900px] relative z-10 px-0 md:px-4 py-0 md:py-6 overflow-visible">
         <ChatHeader
           hideAgents={isComplianceSurface}
+          showAgents={isOwnConversation}
           onComplianceRestarted={(conv) => {
             hydrateConversation(conv);
             setMessages(conv.messages ?? []);

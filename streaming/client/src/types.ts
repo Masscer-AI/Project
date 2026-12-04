@@ -60,6 +60,12 @@ export interface TConversation {
   ws_number?: number | null;
   whatsapp_user_number?: string | null;
   contact_display_name?: string | null;
+  contact_member?: {
+    user_id: number;
+    name: string;
+    username: string;
+    email: string;
+  } | null;
   active_takeover?: TConversationActiveTakeover | null;
   is_anonymous_widget?: boolean;
   visitor_alias?: string | null;

@@ -15,6 +15,18 @@ export function isCustomerConversation(conversation: TConversation): boolean {
   );
 }
 
+function memberIdentity(
+  member: TConversation["contact_member"]
+): string {
+  if (!member) return "";
+  const name = (member.name || "").trim();
+  const email = (member.email || "").trim();
+  const username = (member.username || "").trim();
+  const account = email || (username ? `@${username}` : "");
+  if (name && account) return `${name} · ${account}`;
+  return name || account;
+}
+
 export function conversationCustomerLabel(
   conversation: TConversation,
   unknownLabel: string
@@ -23,10 +35,13 @@ export function conversationCustomerLabel(
 
   const name = (conversation.contact_display_name || "").trim();
   const phone = formatPhoneNumber(conversation.whatsapp_user_number);
+  const who = memberIdentity(conversation.contact_member);
   const isWhatsapp =
     Boolean(conversation.whatsapp_user_number) || conversation.ws_number != null;
 
   if (isWhatsapp) {
+    if (who && phone) return `${who} · ${phone}`;
+    if (who) return who;
     if (name && phone) return `${name} · ${phone}`;
     if (name) return name;
     if (phone) return `${unknownLabel} · ${phone}`;

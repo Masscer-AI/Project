@@ -182,6 +182,22 @@ class BigConversationSerializer(serializers.ModelSerializer):
         return f"visitor-{session.visitor_id[:8]}"
 
     contact_display_name = serializers.SerializerMethodField()
+    contact_member = serializers.SerializerMethodField()
+
+    def get_contact_member(self, obj):
+        from api.whatsapp.access import conversation_member
+
+        user = conversation_member(obj)
+        if user is None:
+            return None
+        profile = getattr(user, "profile", None)
+        name = (getattr(profile, "name", "") or "").strip()
+        return {
+            "user_id": user.id,
+            "name": name,
+            "username": user.username or "",
+            "email": user.email or "",
+        }
 
     def get_contact_display_name(self, obj):
         contact = getattr(obj, "ws_contact", None)

@@ -8,6 +8,8 @@ overridden with the EN/ES control in the header/footer.
 
 ## Local
 
+Node.js 20.19+ (20.x) or 22.12+, and npm. From the repo root, `./install.sh` installs them when they are missing.
+
 ```bash
 npm install
 npm run dev

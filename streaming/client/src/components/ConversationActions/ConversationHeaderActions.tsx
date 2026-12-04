@@ -130,10 +130,12 @@ export const ConversationHeaderActions = ({
               size="sm"
               variant="light"
               color={isWhatsappCustomer ? "teal" : "violet"}
+              tt="none"
               leftSection={
                 isWhatsappCustomer ? <IconBrandWhatsapp size={12} /> : undefined
               }
-              style={{ flexShrink: 0, maxWidth: 280 }}
+              style={{ flexShrink: 0, textTransform: "none" }}
+              styles={{ label: { textTransform: "none" } }}
             >
               {customerLabel}
             </Badge>

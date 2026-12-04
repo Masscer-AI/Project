@@ -2,28 +2,40 @@ Masscer AI Project
 
 ## Local development (current flow)
 
-### 1) Install UV and sync lockfiles
+Host tools are Git, Docker, uv, Python 3.12, Node.js (20.19+ on the 20 line, or 22.12+), and npm. Details and the Windows, macOS, and Linux links are in [docs/installations.md](docs/installations.md). On Windows, run the commands below in Git Bash.
+
+### 1) Install host tools
 
 ```bash
-uv sync --project server --frozen --no-dev
-uv sync --project streaming --frozen --no-dev
+./install.sh
 ```
+
+This checks the tools above. It installs uv, Python 3.12, and Node.js 22 when they are missing. Git and Docker keep their own installers, and the script prints the link. `./install.sh --check` only reports what is missing.
+
+If it installed uv or Node.js, open a new terminal before continuing.
 
 ### 2) Configure environment
 
 - Copy `.env.example` to `.env` and set your values.
+- `./taskfile.sh run` requires `LOGS_PASSWORD` (already set in the example).
 
 ### 3) Ensure PostgreSQL + PgBouncer exist
+
+Docker has to be running.
 
 ```bash
 ./taskfile.sh postgres -u <username> -p <password> -d <database_name>
 ```
+
+Put both printed URLs in `.env` as `DB_CONNECTION_STRING` and `DB_DIRECT_CONNECTION_STRING`.
 
 ### 4) Start full local stack
 
 ```bash
 ./taskfile.sh run
 ```
+
+`./taskfile.sh run` also installs the locked Python and npm packages.
 
 This starts:
 - Django
@@ -68,7 +80,9 @@ cd pulumi && ./deploy-landing.sh
 
 ## Default local URLs
 
-- App (Nginx): `http://localhost:80`
+Ports come from `.env`. The example file uses the values below.
+
+- App (Nginx): `http://localhost` (`NGINX_PORT`, 80 in `.env.example`)
 - Logs UI (Dozzle via Nginx): `http://logs.localhost` — set `LOGS_USERNAME` / `LOGS_PASSWORD` in `.env`
-- Django (direct): `http://localhost:8000` (or `.env` override)
-- FastAPI (direct): `http://localhost:8001` (or `.env` override)
+- Django (direct): `http://localhost:8001` (`DJANGO_PORT` in `.env.example`)
+- FastAPI (direct): `http://localhost:8003` (`FASTAPI_PORT` in `.env.example`)
