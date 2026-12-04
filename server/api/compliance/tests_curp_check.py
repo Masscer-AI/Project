@@ -301,3 +301,21 @@ class CurpCheckTaskTests(TestCase):
         doc.refresh_from_db()
         self.assertEqual(doc.extraction_status, PLDExpedientDocument.ExtractionStatus.SUCCEEDED)
         self.assertEqual(doc.extracted_payload.get("curp"), "LOAA800101MDFXXX09")
+
+    @override_settings(SUMA_CLIENT_ID="id", SUMA_CLIENT_SECRET="secret")
+    @patch("api.compliance.suma_client.requests.post")
+    def test_read_timeout_stays_pending(self, post):
+        from requests.exceptions import ReadTimeout
+
+        from api.compliance.suma_client import SumaRetryableError
+
+        post.side_effect = [
+            _json_response(200, {"access_token": "tok", "expires_in": 3600}),
+            ReadTimeout("read timed out"),
+        ]
+        doc = self._doc()
+        with self.assertRaises(SumaRetryableError):
+            validate_document(doc)
+        doc.refresh_from_db()
+        self.assertEqual(doc.curp_check["status"], "pending")
+        self.assertEqual(doc.curp_check["error"], "")

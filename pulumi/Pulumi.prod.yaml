@@ -27,3 +27,5 @@ config:
   masscer-infra:googleOauthClientId: 173464276003-6q2goma7u5v65rtqs6pbtj9q0keqsd33.apps.googleusercontent.com
   masscer-infra:internalMcpIntrospectToken:
     secure: v1:f6abm0ZAhLwwtkyP:tik3c4dM1OWqFYLVjJG0jJBuDhbB3tHMQnw+jI611QgYq7lBUqehMRnXgJuhMb8K
+  masscer-infra:sentryDsn:
+    secure: v1:qv84tHWPOAD2dDy/:kx82KyUQBdylkfBHfBs0dXOdkblV16Epc9uYjvqPJSjdfLSfcDw70NwvOE1QfCiZH8T6Wu41epMT64I2qSe6HWAN6fqUbCCxH202aw77aAM2oAwx5Wjvr/dSbMmpgxGMP38dOFp90GVJHOT/tIqe

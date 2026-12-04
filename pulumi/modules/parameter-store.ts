@@ -23,6 +23,7 @@ export interface ProviderParameterArns {
   googleApplicationCredentialsJsonArn: pulumi.Output<string>;
   googleCloudProjectArn: pulumi.Output<string>;
   internalMcpIntrospectTokenArn: pulumi.Output<string>;
+  sentryDsnArn: pulumi.Output<string>;
 }
 
 export function createProviderParameters(args: {
@@ -48,6 +49,7 @@ export function createProviderParameters(args: {
   googleApplicationCredentialsJson: pulumi.Input<string>;
   googleCloudProject: pulumi.Input<string>;
   internalMcpIntrospectToken: pulumi.Input<string>;
+  sentryDsn: pulumi.Input<string>;
   taskExecutionRoleName: pulumi.Input<string>;
 }) {
   const basePath = `/${args.namePrefix}/providers`;
@@ -193,6 +195,12 @@ export function createProviderParameters(args: {
     value: normalizeSecret(args.internalMcpIntrospectToken),
   });
 
+  const sentryDsn = new aws.ssm.Parameter("sentry-dsn-param", {
+    name: `${basePath}/SENTRY_DSN`,
+    type: "SecureString",
+    value: normalizeSecret(args.sentryDsn),
+  });
+
   const parameterArns = [
     openAiApiKey.arn,
     elevenLabsApiKey.arn,
@@ -216,6 +224,7 @@ export function createProviderParameters(args: {
     googleApplicationCredentialsJson.arn,
     googleCloudProject.arn,
     internalMcpIntrospectToken.arn,
+    sentryDsn.arn,
   ];
 
   new aws.iam.RolePolicy("ecs-task-exec-ssm-policy", {
@@ -259,6 +268,7 @@ export function createProviderParameters(args: {
     googleApplicationCredentialsJsonArn: googleApplicationCredentialsJson.arn,
     googleCloudProjectArn: googleCloudProject.arn,
     internalMcpIntrospectTokenArn: internalMcpIntrospectToken.arn,
+    sentryDsnArn: sentryDsn.arn,
   };
 
   return { providerParameterArns };

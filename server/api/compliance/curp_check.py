@@ -157,7 +157,7 @@ def validate_document(doc) -> dict:
         },
     )
 
-    from api.compliance.suma_client import SumaAPIError, SumaClient
+    from api.compliance.suma_client import SumaAPIError, SumaRetryableError, SumaClient
 
     results: list[dict] = []
     try:
@@ -170,32 +170,36 @@ def validate_document(doc) -> dict:
                 continue
             raw = client.validate_curp(request_id=str(doc.id), curp=curp)
             results.append(_result_from_api(curp, target["extracted_name"], raw))
+    except SumaRetryableError:
+        raise
     except SumaAPIError as exc:
         logger.warning("SUMA CURP check failed for %s: %s", doc.id, exc)
-        payload = {
-            "status": "failed",
-            "checked_at": timezone.now().isoformat(),
-            "error": "suma-unavailable",
-            "results": results,
-        }
-        _save(doc, payload)
-        return payload
+        return mark_unavailable(doc, results=results)
     except Exception:
         logger.exception("SUMA CURP check failed for %s", doc.id)
-        payload = {
-            "status": "failed",
-            "checked_at": timezone.now().isoformat(),
-            "error": "suma-unavailable",
-            "results": results,
-        }
-        _save(doc, payload)
-        return payload
+        return mark_unavailable(doc, results=results)
 
     payload = {
         "status": "succeeded",
         "checked_at": timezone.now().isoformat(),
         "error": "",
         "results": results,
+    }
+    _save(doc, payload)
+    return payload
+
+
+def mark_unavailable(doc, *, results: list | None = None) -> dict:
+    existing = doc.curp_check if isinstance(doc.curp_check, dict) else {}
+    rows = results
+    if rows is None:
+        raw = existing.get("results") or []
+        rows = [row for row in raw if isinstance(row, dict)]
+    payload = {
+        "status": "failed",
+        "checked_at": timezone.now().isoformat(),
+        "error": "suma-unavailable",
+        "results": rows,
     }
     _save(doc, payload)
     return payload

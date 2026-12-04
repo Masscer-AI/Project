@@ -25,6 +25,10 @@ from urllib.parse import urlsplit
 
 from api.mcp_oauth import views as mcp_oauth_views
 
+
+def sentry_debug(request):
+    1 / 0
+
 apps = [
     ("v1/auth/", "api.authenticate.urls", "auth"),
     ("v1/messaging/", "api.messaging.urls", "messaging"),
@@ -78,5 +82,8 @@ if settings.MEDIA_URL and not _media_url_parts.netloc:
     )
 else:
     urlpatterns_media = []
+
+if settings.DEBUG:
+    urlpatterns_django.append(path("sentry-debug/", sentry_debug))
 
 urlpatterns = urlpatterns_apps + urlpatterns_django + urlpatterns_static + urlpatterns_media

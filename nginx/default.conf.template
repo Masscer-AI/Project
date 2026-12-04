@@ -165,6 +165,14 @@ server {
         proxy_buffering off;
     }
 
+    location /sentry-debug {
+        proxy_pass http://django_upstream;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+    }
+
     # Everything else → FastAPI (frontend bundle, widget loader, etc.)
     location / {
         proxy_pass http://fastapi_upstream;

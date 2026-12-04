@@ -82,6 +82,7 @@ const parameterStore = createProviderParameters({
   googleApplicationCredentialsJson: config.googleApplicationCredentialsJson,
   googleCloudProject: config.googleCloudProject,
   internalMcpIntrospectToken: config.internalMcpIntrospectToken,
+  sentryDsn: config.sentryDsn,
   taskExecutionRoleName: ecsBase.taskExecutionRole.name,
 });
 

@@ -1,4 +1,12 @@
 from __future__ import absolute_import, unicode_literals
+
+import sys
+
+if any("gevent" in arg for arg in sys.argv):
+    from gevent import monkey
+
+    monkey.patch_all()
+
 import os
 from celery import Celery
 from celery.schedules import crontab

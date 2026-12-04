@@ -10,7 +10,9 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/4.2/ref/settings/
 """
 
+import logging
 import os
+import sys
 from pathlib import Path
 import dj_database_url
 from dotenv import load_dotenv
@@ -21,6 +23,51 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = os.environ.get("SECRET_KEY", default="secret-key")
 
 DEBUG = os.environ.get("DEBUG", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _init_sentry() -> None:
+    if any(
+        arg == "test" or arg.endswith("pytest") or arg.endswith("py.test")
+        for arg in sys.argv
+    ):
+        return
+    dsn = os.environ.get("SENTRY_DSN", "").strip()
+    if not dsn or dsn == "__UNSET__":
+        return
+    import sentry_sdk
+    from sentry_sdk.integrations.logging import LoggingIntegration
+
+    traces_raw = os.environ.get("SENTRY_TRACES_SAMPLE_RATE", "").strip()
+    environment = os.environ.get("SENTRY_ENVIRONMENT", "").strip() or (
+        "development" if DEBUG else "production"
+    )
+    release = os.environ.get("SENTRY_RELEASE", "").strip() or None
+    sentry_sdk.init(
+        dsn=dsn,
+        environment=environment,
+        release=release,
+        in_app_include=["api"],
+        traces_sample_rate=float(traces_raw) if traces_raw else 0.1,
+        max_request_body_size="never",
+        # Request bodies, locals, and model prompts can contain identity documents.
+        data_collection={
+            "user_info": False,
+            "http_bodies": [],
+            "stack_frame_variables": False,
+            "gen_ai": {"inputs": False, "outputs": False},
+            "mcp": {"inputs": False, "outputs": False},
+        },
+        integrations=[
+            LoggingIntegration(
+                level=None,
+                event_level=logging.ERROR,
+                breadcrumb_level=logging.INFO,
+            ),
+        ],
+    )
+
+
+_init_sentry()
 
 ALLOWED_HOSTS = [
     "127.0.0.1",

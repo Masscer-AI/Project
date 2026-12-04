@@ -50,6 +50,8 @@ export interface AppConfig {
   googleApplicationCredentialsJson: pulumi.Output<string>;
   googleCloudProject: string;
   internalMcpIntrospectToken: pulumi.Output<string>;
+  sentryDsn: pulumi.Output<string>;
+  sentryTracesSampleRate: string;
 }
 
 export function loadConfig(): AppConfig {
@@ -109,5 +111,7 @@ export function loadConfig(): AppConfig {
     googleApplicationCredentialsJson: cfg.getSecret("googleApplicationCredentialsJson") ?? pulumi.output(""),
     googleCloudProject: cfg.get("googleCloudProject") ?? "masscer-492023",
     internalMcpIntrospectToken: cfg.requireSecret("internalMcpIntrospectToken"),
+    sentryDsn: cfg.getSecret("sentryDsn") ?? pulumi.output(""),
+    sentryTracesSampleRate: cfg.get("sentryTracesSampleRate") ?? "0.1",
   };
 }

@@ -78,6 +78,7 @@ Set provider credentials as Pulumi secrets rather than committing them to a stac
 
 ```bash
 pulumi config set-secret elevenLabsApiKey '<ELEVENLABS_API_KEY>'
+pulumi config set-secret sentryDsn '<SENTRY_DSN>'
 ```
 
 ## Deploy

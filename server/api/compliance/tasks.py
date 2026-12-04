@@ -133,34 +133,73 @@ def extract_pld_expedient_document(document_id: str, language: str = "en"):
         return
 
 
-@shared_task
-def validate_pld_curp(document_id: str):
-    from api.compliance.curp_check import validate_document
+SUMA_RETRY_COUNTDOWNS = (20, 60)
+
+
+def _run_suma_check(task, document_id: str, *, label: str, validate, mark_failed):
     from api.compliance.models import PLDExpedientDocument
+    from api.compliance.suma_client import SumaRetryableError
 
     try:
         doc = PLDExpedientDocument.objects.select_related("expedient").prefetch_related(
             "expedient__documents"
         ).get(pk=document_id)
     except (PLDExpedientDocument.DoesNotExist, ValueError):
-        logger.warning("PLD document %s not found for CURP check", document_id)
+        logger.warning("PLD document %s not found for %s check", document_id, label)
         return
-    validate_document(doc)
-
-
-@shared_task
-def validate_pld_ine(document_id: str):
-    from api.compliance.ine_check import validate_document
-    from api.compliance.models import PLDExpedientDocument
-
     try:
-        doc = PLDExpedientDocument.objects.select_related("expedient").prefetch_related(
-            "expedient__documents"
-        ).get(pk=document_id)
-    except (PLDExpedientDocument.DoesNotExist, ValueError):
-        logger.warning("PLD document %s not found for INE check", document_id)
-        return
-    validate_document(doc)
+        validate(doc)
+    except SumaRetryableError as exc:
+        retries = int(getattr(task.request, "retries", 0) or 0)
+        if retries >= len(SUMA_RETRY_COUNTDOWNS):
+            logger.warning(
+                "SUMA %s check timed out for %s after %s attempts",
+                label,
+                document_id,
+                retries + 1,
+            )
+            mark_failed(doc)
+            return
+        countdown = SUMA_RETRY_COUNTDOWNS[retries]
+        logger.warning(
+            "SUMA %s check timed out for %s; retrying in %ss (attempt %s/%s)",
+            label,
+            document_id,
+            countdown,
+            retries + 1,
+            len(SUMA_RETRY_COUNTDOWNS) + 1,
+        )
+        raise task.retry(
+            exc=exc,
+            countdown=countdown,
+            max_retries=len(SUMA_RETRY_COUNTDOWNS),
+        )
+
+
+@shared_task(bind=True)
+def validate_pld_curp(self, document_id: str):
+    from api.compliance.curp_check import mark_unavailable, validate_document
+
+    _run_suma_check(
+        self,
+        document_id,
+        label="CURP",
+        validate=validate_document,
+        mark_failed=mark_unavailable,
+    )
+
+
+@shared_task(bind=True)
+def validate_pld_ine(self, document_id: str):
+    from api.compliance.ine_check import mark_unavailable, validate_document
+
+    _run_suma_check(
+        self,
+        document_id,
+        label="INE",
+        validate=validate_document,
+        mark_failed=mark_unavailable,
+    )
 
 
 @shared_task

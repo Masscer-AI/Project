@@ -146,7 +146,7 @@ def validate_document(doc) -> dict:
         },
     )
 
-    from api.compliance.suma_client import SumaAPIError, SumaClient
+    from api.compliance.suma_client import SumaAPIError, SumaRetryableError, SumaClient
 
     cached = _cached_result(doc.expedient, fields, str(doc.id))
     if cached:
@@ -172,25 +172,27 @@ def validate_document(doc) -> dict:
         }
         _save(doc, payload)
         return payload
+    except SumaRetryableError:
+        raise
     except SumaAPIError as exc:
         logger.warning("SUMA INE check failed for %s: %s", doc.id, exc)
-        payload = {
-            "status": "failed",
-            "checked_at": timezone.now().isoformat(),
-            "error": "suma-unavailable",
-            "request_key": _cache_key(fields),
-            "result": {},
-        }
-        _save(doc, payload)
-        return payload
+        return mark_unavailable(doc, request_key=_cache_key(fields))
     except Exception:
         logger.exception("SUMA INE check failed for %s", doc.id)
-        payload = {
-            "status": "failed",
-            "checked_at": timezone.now().isoformat(),
-            "error": "suma-unavailable",
-            "request_key": _cache_key(fields),
-            "result": {},
-        }
-        _save(doc, payload)
-        return payload
+        return mark_unavailable(doc, request_key=_cache_key(fields))
+
+
+def mark_unavailable(doc, *, request_key: str | None = None) -> dict:
+    existing = doc.ine_check if isinstance(doc.ine_check, dict) else {}
+    key = request_key
+    if key is None:
+        key = str(existing.get("request_key") or "")
+    payload = {
+        "status": "failed",
+        "checked_at": timezone.now().isoformat(),
+        "error": "suma-unavailable",
+        "request_key": key,
+        "result": {},
+    }
+    _save(doc, payload)
+    return payload

@@ -242,3 +242,68 @@ class IneCheckTaskTests(TestCase):
         )
         extract_pld_expedient_document(str(doc.id))
         delay.assert_called_once_with(str(doc.id))
+
+    @override_settings(SUMA_CLIENT_ID="id", SUMA_CLIENT_SECRET="secret")
+    @patch("api.compliance.suma_client.requests.post")
+    def test_read_timeout_stays_pending(self, post):
+        from requests.exceptions import ReadTimeout
+
+        from api.compliance.suma_client import SumaRetryableError
+
+        post.side_effect = [
+            _json_response(200, {"access_token": "tok", "expires_in": 3600}),
+            ReadTimeout("read timed out"),
+        ]
+        doc = self._doc()
+        with self.assertRaises(SumaRetryableError):
+            validate_document(doc)
+        doc.refresh_from_db()
+        self.assertEqual(doc.ine_check["status"], "pending")
+        self.assertEqual(doc.ine_check["error"], "")
+
+    @override_settings(SUMA_CLIENT_ID="id", SUMA_CLIENT_SECRET="secret")
+    @patch("api.compliance.suma_client.requests.post")
+    def test_task_retries_then_marks_unavailable(self, post):
+        from celery.exceptions import Retry
+        from requests.exceptions import ReadTimeout
+
+        from api.compliance.ine_check import mark_unavailable
+        from api.compliance.tasks import SUMA_RETRY_COUNTDOWNS, _run_suma_check
+
+        class FakeTask:
+            def __init__(self, retries):
+                self.request = type("R", (), {"retries": retries})()
+
+            def retry(self, exc=None, countdown=0, max_retries=2):
+                raise Retry(exc=exc)
+
+        post.side_effect = [
+            _json_response(200, {"access_token": "tok", "expires_in": 3600}),
+            ReadTimeout("read timed out"),
+        ]
+        doc = self._doc()
+        with self.assertRaises(Retry):
+            _run_suma_check(
+                FakeTask(0),
+                str(doc.id),
+                label="INE",
+                validate=validate_document,
+                mark_failed=mark_unavailable,
+            )
+        doc.refresh_from_db()
+        self.assertEqual(doc.ine_check["status"], "pending")
+
+        post.side_effect = [
+            _json_response(200, {"access_token": "tok", "expires_in": 3600}),
+            ReadTimeout("read timed out"),
+        ]
+        _run_suma_check(
+            FakeTask(len(SUMA_RETRY_COUNTDOWNS)),
+            str(doc.id),
+            label="INE",
+            validate=validate_document,
+            mark_failed=mark_unavailable,
+        )
+        doc.refresh_from_db()
+        self.assertEqual(doc.ine_check["status"], "failed")
+        self.assertEqual(doc.ine_check["error"], "suma-unavailable")

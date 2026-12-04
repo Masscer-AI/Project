@@ -8,11 +8,18 @@ import requests
 from django.conf import settings
 
 
+INE_TIMEOUT = 60
+
+
 class SumaAPIError(Exception):
     def __init__(self, status_code: int, body: str):
         self.status_code = status_code
         self.body = body
         super().__init__(f"SUMA API error ({status_code}): {body}")
+
+
+class SumaRetryableError(Exception):
+    """Timeouts and connection errors that Celery should retry."""
 
 
 class SumaClient:
@@ -38,7 +45,8 @@ class SumaClient:
             )
 
     def login(self) -> str:
-        response = requests.post(
+        response = self._request(
+            "POST",
             f"{self.base_url}/auth/token",
             data={
                 "grant_type": "client_credentials",
@@ -80,23 +88,34 @@ class SumaClient:
             text = str(value or "").strip()
             if text:
                 body[key] = text
-        return self._post_json("/gov/ine", body)
+        return self._post_json("/gov/ine", body, timeout=INE_TIMEOUT)
 
-    def _post_json(self, path: str, body: dict) -> dict:
+    def _request(self, method: str, url: str, **kwargs):
+        try:
+            if method.upper() == "POST":
+                return requests.post(url, **kwargs)
+            return requests.request(method, url, **kwargs)
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            raise SumaRetryableError(str(exc)) from exc
+
+    def _post_json(self, path: str, body: dict, timeout: int | None = None) -> dict:
         url = f"{self.base_url}{path}"
-        response = requests.post(
+        wait = timeout if timeout is not None else self.timeout
+        response = self._request(
+            "POST",
             url,
             json=body,
             headers={"Authorization": f"Bearer {self._token()}"},
-            timeout=self.timeout,
+            timeout=wait,
         )
         if response.status_code == 401:
             self._access_token = ""
-            response = requests.post(
+            response = self._request(
+                "POST",
                 url,
                 json=body,
                 headers={"Authorization": f"Bearer {self.login()}"},
-                timeout=self.timeout,
+                timeout=wait,
             )
         if response.status_code in {200, 201}:
             if not response.content:

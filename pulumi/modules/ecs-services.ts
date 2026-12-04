@@ -101,6 +101,9 @@ export function createAppServices(args: {
     { name: "GAMMA_EXPEDIENTE_TEMPLATE_ID", value: "g_ss07hpbni8ilyhy" },
     { name: "JAAK_API_BASE", value: "https://api.sandbox.jaak.ai/api/v1" },
     { name: "SUMA_BASE_URL", value: config.sumaBaseUrl },
+    { name: "SENTRY_ENVIRONMENT", value: config.environment },
+    { name: "SENTRY_RELEASE", value: config.djangoImageTag },
+    { name: "SENTRY_TRACES_SAMPLE_RATE", value: config.sentryTracesSampleRate },
   ];
 
   const providerSecrets = [
@@ -125,6 +128,11 @@ export function createAppServices(args: {
     { name: "GOOGLE_APPLICATION_CREDENTIALS_JSON", valueFrom: args.providerParameterArns.googleApplicationCredentialsJsonArn },
     { name: "GOOGLE_CLOUD_PROJECT", valueFrom: args.providerParameterArns.googleCloudProjectArn },
     { name: "INTERNAL_MCP_INTROSPECT_TOKEN", valueFrom: args.providerParameterArns.internalMcpIntrospectTokenArn },
+  ];
+
+  const djangoSecrets = [
+    ...providerSecrets,
+    { name: "SENTRY_DSN", valueFrom: args.providerParameterArns.sentryDsnArn },
   ];
 
   const fastapiEnv = [
@@ -153,7 +161,7 @@ export function createAppServices(args: {
       portMappings: [{ containerPort: 8000, hostPort: 8000, protocol: "tcp" }],
       command: ["sh", "-c", "python manage.py collectstatic --noinput && python manage.py runserver 0.0.0.0:8000"],
       environment: djangoEnv,
-      secrets: providerSecrets,
+      secrets: djangoSecrets,
       logConfiguration: {
         logDriver: "awslogs",
         options: {
@@ -208,7 +216,7 @@ export function createAppServices(args: {
       essential: true,
       command: ["celery", "-A", "api.celery", "worker", "--pool=gevent", "--loglevel=INFO"],
       environment: djangoEnv,
-      secrets: providerSecrets,
+      secrets: djangoSecrets,
       logConfiguration: {
         logDriver: "awslogs",
         options: {
@@ -235,7 +243,7 @@ export function createAppServices(args: {
       essential: true,
       command: ["celery", "-A", "api.celery", "beat", "--loglevel=INFO"],
       environment: djangoEnv,
-      secrets: providerSecrets,
+      secrets: djangoSecrets,
       logConfiguration: {
         logDriver: "awslogs",
         options: {
