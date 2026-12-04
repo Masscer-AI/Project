@@ -96,6 +96,19 @@
   padding-left: 10px;
 }
 
+.message-time {
+  margin-top: 4px;
+  line-height: 1.2;
+}
+
+.message.assistant .message-time {
+  padding-left: 12px;
+}
+
+.message.user .message-time {
+  padding-right: 4px;
+}
+
 .message-buttons {
   display: flex;
   gap: 6px;

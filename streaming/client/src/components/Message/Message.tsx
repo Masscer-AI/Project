@@ -72,6 +72,25 @@ type TReaction = {
   template: number;
 };
 
+function formatMessageTimestamp(
+  createdAt?: string,
+  formatted?: string
+): string | null {
+  if (createdAt) {
+    const date = new Date(createdAt);
+    if (!Number.isNaN(date.getTime())) {
+      return date.toLocaleString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+  }
+  return formatted || null;
+}
+
 interface Link {
   url: string;
   text: string;
@@ -327,6 +346,11 @@ export const Message = memo(
       setIsEditing(false);
     };
 
+    const messageTimestamp = formatMessageTimestamp(
+      created_at,
+      created_at_formatted
+    );
+
     return (
       <div
         className={`message ${type === "user" ? "user" : "assistant"}${
@@ -428,6 +452,12 @@ export const Message = memo(
               }
             )}
         </section>
+
+        {messageTimestamp && (
+          <Text className="message-time" size="xs" c="dimmed">
+            {messageTimestamp}
+          </Text>
+        )}
 
         {}
         <div className="message-buttons">
