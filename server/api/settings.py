@@ -38,9 +38,7 @@ def _init_sentry() -> None:
     from sentry_sdk.integrations.logging import LoggingIntegration
 
     traces_raw = os.environ.get("SENTRY_TRACES_SAMPLE_RATE", "").strip()
-    environment = os.environ.get("SENTRY_ENVIRONMENT", "").strip() or (
-        "development" if DEBUG else "production"
-    )
+    environment = os.environ.get("SENTRY_ENVIRONMENT", "").strip() or "prod"
     release = os.environ.get("SENTRY_RELEASE", "").strip() or None
     sentry_sdk.init(
         dsn=dsn,
