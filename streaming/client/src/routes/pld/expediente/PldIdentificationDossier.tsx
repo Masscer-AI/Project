@@ -82,7 +82,11 @@ export function flowFurthest(row: TMyPldExpedient): number {
   }
   if (status === "cross_reference") {
     if (row.expedient?.screening_status !== "succeeded") return at("lists");
-    if (row.ppe_screening_enabled && row.expedient?.ppe_status !== "succeeded") {
+    if (
+      row.ppe_screening_enabled &&
+      row.expedient?.ppe_status !== "succeeded" &&
+      row.expedient?.ppe_status !== "failed"
+    ) {
       return at("ppe");
     }
     if (!riskDeclared(row)) return at("score");

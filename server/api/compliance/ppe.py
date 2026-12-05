@@ -127,6 +127,15 @@ def _hit(item: dict) -> dict:
     }
 
 
+def ppe_gate_passed(entity, exp) -> bool:
+    if not getattr(entity, "ppe_screening_enabled", False):
+        return True
+    if not exp:
+        return False
+    status = getattr(exp, "ppe_status", "") or ""
+    return status in {"succeeded", "failed"}
+
+
 def run_ppe_screening(entity) -> dict:
     targets = ppe_targets(entity)
     if not targets:

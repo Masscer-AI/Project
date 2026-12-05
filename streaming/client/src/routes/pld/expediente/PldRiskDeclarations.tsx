@@ -103,6 +103,11 @@ export function PldRiskDeclarations({
   return (
     <Stack gap="sm">
       <Text fw={600}>{t("compliance-risk-title")}</Text>
+      {row.ppe_screening_enabled && row.expedient?.ppe_status === "failed" ? (
+        <Alert color="yellow" variant="light">
+          {t("compliance-ppe-failed-continue")}
+        </Alert>
+      ) : null}
       {matrix ? (
         <Alert
           color={

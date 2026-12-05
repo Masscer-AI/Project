@@ -44,12 +44,14 @@ Reglas:
 - summary para la contraparte: neutro (faltan datos o expediente en revision).
 - human_notes interno para cumplimiento.
 - Nunca afirmes que se consulto una lista si no llamaste la herramienta.
-- Si documents[].curp_check trae un resultado RENAPO, usalo. claveMensaje 1 es
-  indisponible, no una CURP falsa. name_match mismatch abre aclaracion. No
-  afirmes que se consulto RENAPO si curp_check esta vacio o skipped.
+- Si documents[].curp_check trae un resultado RENAPO, usalo. claveMensaje 1 o
+  status failed es indisponible, no una CURP falsa: sigue sin pedir aclaracion
+  por eso. name_match mismatch abre aclaracion. No afirmes que se consulto
+  RENAPO si curp_check esta vacio, skipped o failed.
 - Si documents[].ine_check trae un resultado de lista nominal, usalo.
-  claveMensaje 1 o un desajuste de datos abre aclaracion. No afirmes que se
-  consulto la lista nominal si ine_check esta vacio o skipped.
+  claveMensaje 1 o status failed es indisponible: sigue sin pedir aclaracion
+  por eso. Un desajuste de datos abre aclaracion. No afirmes que se consulto
+  la lista nominal si ine_check esta vacio, skipped o failed.
 """.strip()
 
 

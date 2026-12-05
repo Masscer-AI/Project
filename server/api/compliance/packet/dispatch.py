@@ -49,11 +49,10 @@ def maybe_dispatch_identification_packet(expedient: PLDExpedient) -> None:
         return
     if expedient.signature_request_id:
         return
+    from api.compliance.ppe import ppe_gate_passed
+
     entity = expedient.entity
-    if (
-        entity.ppe_screening_enabled
-        and expedient.ppe_status != PLDExpedient.PrequalificationStatus.SUCCEEDED
-    ):
+    if not ppe_gate_passed(entity, expedient):
         return
     signers = resolve_signatories(entity)
     if not signers:

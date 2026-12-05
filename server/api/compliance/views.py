@@ -138,10 +138,9 @@ def _queue_signature_after_steps(entity: PLDEntity) -> None:
     exp = entity.current_expedient()
     if not exp:
         return
-    if (
-        entity.ppe_screening_enabled
-        and exp.ppe_status != PLDExpedient.PrequalificationStatus.SUCCEEDED
-    ):
+    from api.compliance.ppe import ppe_gate_passed
+
+    if not ppe_gate_passed(entity, exp):
         return
     dispatch_identification_packet.delay(str(exp.id))
 
@@ -241,12 +240,12 @@ def _progress_steps(entity: PLDEntity, exp: PLDExpedient | None) -> list[dict]:
         lists = "current"
     if not entity.ppe_screening_enabled:
         pep = "skipped"
-    elif exp and exp.ppe_status == PLDExpedient.PrequalificationStatus.SUCCEEDED:
-        pep = "done"
     elif exp and exp.ppe_status in (
-        PLDExpedient.PrequalificationStatus.PENDING,
+        PLDExpedient.PrequalificationStatus.SUCCEEDED,
         PLDExpedient.PrequalificationStatus.FAILED,
     ):
+        pep = "done"
+    elif exp and exp.ppe_status == PLDExpedient.PrequalificationStatus.PENDING:
         pep = "current"
     else:
         pep = _phase(rank, 2)

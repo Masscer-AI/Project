@@ -5,8 +5,28 @@ from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from api.authenticate.models import Organization
-from api.compliance.ppe import ppe_targets, run_ppe_screening
+from api.compliance.ppe import ppe_gate_passed, ppe_targets, run_ppe_screening
 from api.compliance.tests import _bootstrap
+
+
+class PpeGateTests(SimpleTestCase):
+    def test_disabled_passes(self):
+        self.assertTrue(
+            ppe_gate_passed(SimpleNamespace(ppe_screening_enabled=False), None)
+        )
+
+    def test_pending_blocks(self):
+        self.assertFalse(
+            ppe_gate_passed(
+                SimpleNamespace(ppe_screening_enabled=True),
+                SimpleNamespace(ppe_status="pending"),
+            )
+        )
+
+    def test_failed_or_succeeded_passes(self):
+        entity = SimpleNamespace(ppe_screening_enabled=True)
+        self.assertTrue(ppe_gate_passed(entity, SimpleNamespace(ppe_status="failed")))
+        self.assertTrue(ppe_gate_passed(entity, SimpleNamespace(ppe_status="succeeded")))
 
 
 class PpeTargetTests(SimpleTestCase):

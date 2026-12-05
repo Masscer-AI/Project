@@ -3,7 +3,11 @@ import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import { Alert, Badge, Button, Card, Group, Loader, Stack, Text } from "@mantine/core";
 import { IconCircleCheck } from "@tabler/icons-react";
-import { rerunMyPldPpe, TMyPldExpedient } from "../../../modules/apiCalls";
+import {
+  rerunMyPldPpe,
+  saveMyPldRiskDeclarations,
+  TMyPldExpedient,
+} from "../../../modules/apiCalls";
 
 export function PldPpeStep({
   row,
@@ -19,6 +23,7 @@ export function PldPpeStep({
   const status = row.expedient?.ppe_status || "";
   const checks = row.expedient?.ppe?.checks || [];
   const clear = status === "succeeded" && checks.every((item) => item.hit_count === 0);
+  const canContinue = status === "succeeded" || status === "failed";
 
   const retry = async () => {
     setBusy(true);
@@ -27,6 +32,19 @@ export function PldPpeStep({
       onSaved(next);
     } catch {
       toast.error(t("compliance-ppe-retry-error"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const declareNotPep = async () => {
+    setBusy(true);
+    try {
+      const next = await saveMyPldRiskDeclarations(row.id, { declares_pep: false });
+      onSaved(next);
+      onContinue?.();
+    } catch {
+      toast.error(t("compliance-ppe-declare-error"));
     } finally {
       setBusy(false);
     }
@@ -45,11 +63,15 @@ export function PldPpeStep({
       ) : null}
       {status === "failed" ? (
         <Stack gap="sm">
-          <Alert color="red" variant="light">
+          <Alert color="yellow" variant="light">
             {t("compliance-ppe-failed")}
           </Alert>
+          <Text size="sm">{t("compliance-ppe-failed-continue")}</Text>
           <Button variant="default" loading={busy} onClick={() => void retry()}>
             {t("compliance-ppe-retry")}
+          </Button>
+          <Button color="violet" loading={busy} onClick={() => void declareNotPep()}>
+            {t("compliance-ppe-declare-not")}
           </Button>
         </Stack>
       ) : null}
@@ -88,11 +110,11 @@ export function PldPpeStep({
             </Card>
           ))
         : null}
-      {onContinue ? (
+      {onContinue && status !== "failed" ? (
         <Button
           color="violet"
           fullWidth
-          disabled={status !== "succeeded"}
+          disabled={!canContinue}
           onClick={onContinue}
         >
           {t("compliance-doc-continue")}

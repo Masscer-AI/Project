@@ -2993,12 +2993,12 @@ export const confirmMyPldDocuments = async (entityId: string) => {
 export const saveMyPldRiskDeclarations = async (
   entityId: string,
   body: {
-    declares_pep: boolean;
-    partners_pep: boolean | null;
-    partners_pep_names: string | null;
-    third_party_payments: boolean;
-    foreign_operations: boolean;
-    foreign_countries: string | null;
+    declares_pep?: boolean;
+    partners_pep?: boolean | null;
+    partners_pep_names?: string | null;
+    third_party_payments?: boolean;
+    foreign_operations?: boolean;
+    foreign_countries?: string | null;
   }
 ) => {
   return makeAuthenticatedRequest<TMyPldExpedient>(
