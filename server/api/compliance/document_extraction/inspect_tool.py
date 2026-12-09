@@ -7,6 +7,8 @@ import logging
 import os
 
 from openai import OpenAI
+
+from api.privacy.gate import responses_create
 from pydantic import BaseModel, Field
 
 from api.compliance.document_extraction.constants import (
@@ -153,7 +155,7 @@ def inspect_pld_document_file(
 
     client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
     try:
-        response = client.responses.create(
+        response = responses_create(client, 
             model=PLD_EXTRACTION_MODEL_SLUG,
             instructions=instructions,
             input=[{"role": "user", "content": content}],

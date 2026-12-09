@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING
 from openai import OpenAI
 from pydantic import BaseModel, Field
 
+from api.privacy.gate import responses_create
+
 from api.messaging.models import attachment_display_name
 
 if TYPE_CHECKING:
@@ -110,7 +112,7 @@ def _process_image(att, question: str) -> ReadAttachmentResult:
     ]
 
     try:
-        response = client.responses.create(
+        response = responses_create(client, 
             model="gpt-4o",
             instructions="Answer the user's question about the image. Be concise and accurate. Extract specific information when requested. If the information is not visible, say so clearly.",
             input=[{"role": "user", "content": content}],
@@ -186,7 +188,7 @@ def _process_document(att, question: str) -> ReadAttachmentResult:
         ]
 
     try:
-        response = client.responses.create(
+        response = responses_create(client, 
             model="gpt-4o",
             instructions="Answer the user's question about the document. Be concise and accurate. Extract specific information when requested. If the information is not in the document, state that clearly.",
             input=[{"role": "user", "content": content}],
@@ -375,7 +377,7 @@ def _process_rag_document(att, question: str) -> ReadAttachmentResult:
     ]
 
     try:
-        response = client.responses.create(
+        response = responses_create(client, 
             model="gpt-4o",
             instructions=(
                 "Answer the user's question using the provided document text and "
@@ -448,7 +450,7 @@ def _process_website(att, question: str) -> ReadAttachmentResult:
     ]
 
     try:
-        response = client.responses.create(
+        response = responses_create(client, 
             model="gpt-4o",
             instructions=(
                 "Answer the user's question using only the provided website text. "

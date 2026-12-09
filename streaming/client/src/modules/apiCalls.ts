@@ -2506,6 +2506,14 @@ export type TPldEntityProgress = {
   semaphore: string;
   screening_verdict: string;
   screening_notes: string;
+  screened_at?: string | null;
+  screening_searches?: {
+    terms: string[];
+    lists: string[];
+    hit_count: number;
+    checked_at?: string;
+    results?: { list_slug: string; list_name: string; hit_count: number }[];
+  }[];
   files: {
     documents: {
       id: string;
@@ -2869,7 +2877,13 @@ export type TMyPldExpedient = {
       summary?: string;
       review_pending?: boolean;
       checks?: { role: string; name: string; rfc: string; hit_count: number }[];
-      searches?: { terms: string[]; lists: string[]; hit_count: number }[];
+      searches?: {
+        terms: string[];
+        lists: string[];
+        hit_count: number;
+        checked_at?: string;
+        results?: { list_slug: string; list_name: string; hit_count: number }[];
+      }[];
     };
     ppe_status?: string;
     ppe?: {

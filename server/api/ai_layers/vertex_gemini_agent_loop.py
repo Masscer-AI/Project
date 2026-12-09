@@ -34,6 +34,7 @@ from api.ai_layers.agent_loop import (
     _serialize_tool_result,
     successful_handoff_user_message,
 )
+from api.privacy.gate import generate_content
 from api.utils.vertex_gemini_text import (
     VertexGeminiText,
     _extract_text_from_response,
@@ -301,7 +302,7 @@ class VertexGeminiAgentLoop(BaseAgentLoop):
                 config = genai_types.GenerateContentConfig(**cfg_kwargs)
 
                 try:
-                    response = client.models.generate_content(
+                    response = generate_content(client, 
                         model=self.model,
                         contents=contents,
                         config=config,

@@ -9,6 +9,7 @@ import time
 import uuid
 from typing import Literal
 
+from api.privacy.gate import generate_videos, interactions_create
 from django.core.files.base import ContentFile
 from django.utils.text import slugify
 from pydantic import BaseModel, Field
@@ -225,7 +226,7 @@ def _omni_interaction(**kwargs):
         project=GOOGLE_CLOUD_PROJECT,
         location=OMNI_LOCATION,
     )
-    return client.interactions.create(**kwargs)
+    return interactions_create(client, **kwargs)
 
 def _generate_video_omni(
     *,
@@ -308,7 +309,7 @@ def _generate_video_veo(
         resolution="720p",
     )
 
-    operation = client.models.generate_videos(
+    operation = generate_videos(client, 
         model=VEO_MODEL,
         source=source,
         config=config,

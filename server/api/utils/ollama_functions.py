@@ -1,6 +1,7 @@
 import requests
 from openai import OpenAI
 from api.utils.color_printer import printer
+from api.privacy.gate import chat_completions_create
 
 def list_ollama_models():
     url = "http://localhost:11434/api/tags"
@@ -35,7 +36,7 @@ def create_completion_ollama(
     system_prompt, user_message, model="llama3.2:1b", max_tokens=1000
 ):
     client = OpenAI(base_url="http://localhost:11434/v1", api_key="llama3")
-    response = client.chat.completions.create(
+    response = chat_completions_create(client, 
         model=model,
         messages=[
             {"role": "system", "content": system_prompt},

@@ -7,6 +7,8 @@ import chardet
 from docx import Document as DocxDocument
 from io import BytesIO
 from openai import OpenAI
+
+from api.privacy.gate import responses_create
 from .models import Chunk, Document, Collection
 from api.utils.color_printer import printer
 from api.utils.openai_functions import (
@@ -106,7 +108,7 @@ def extract_image_text(
     data_url = f"data:{mime};base64,{b64}"
     client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
     try:
-        response = client.responses.create(
+        response = responses_create(client, 
             model=IMAGE_EXTRACTION_MODEL,
             instructions=(
                 "You extract searchable text from images for a knowledge base. "

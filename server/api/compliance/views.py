@@ -364,6 +364,8 @@ def _entity_progress(entity: PLDEntity) -> dict:
         "semaphore": risk.get("semaphore") or "",
         "screening_verdict": str(screening.get("verdict") or ""),
         "screening_notes": str(screening.get("human_notes") or ""),
+        "screened_at": exp.screened_at.isoformat() if exp and exp.screened_at else None,
+        "screening_searches": _screening_searches(screening),
         "files": _entity_files(exp),
     }
 
@@ -1310,13 +1312,39 @@ def _invitee_prequalification(exp: PLDExpedient) -> dict:
     }
 
 
+def _screening_searches(payload: dict) -> list[dict]:
+    searches = payload.get("searches") if isinstance(payload.get("searches"), list) else []
+    rows = []
+    for row in searches:
+        if not isinstance(row, dict):
+            continue
+        results = row.get("results") if isinstance(row.get("results"), list) else []
+        rows.append(
+            {
+                "terms": row.get("terms") if isinstance(row.get("terms"), list) else [],
+                "lists": row.get("lists") if isinstance(row.get("lists"), list) else [],
+                "hit_count": int(row.get("hit_count") or 0),
+                "checked_at": str(row.get("checked_at") or ""),
+                "results": [
+                    {
+                        "list_slug": str(item.get("list_slug") or ""),
+                        "list_name": str(item.get("list_name") or ""),
+                        "hit_count": int(item.get("hit_count") or 0),
+                    }
+                    for item in results
+                    if isinstance(item, dict)
+                ],
+            }
+        )
+    return rows
+
+
 def _invitee_screening(exp: PLDExpedient) -> dict:
     raw = exp.screening_payload if isinstance(exp.screening_payload, dict) else {}
     risk = exp.risk_payload if isinstance(exp.risk_payload, dict) else {}
     summary = str(risk.get("invitee_summary") or "").strip() or str(
         raw.get("summary") or ""
     )
-    searches = raw.get("searches") if isinstance(raw.get("searches"), list) else []
     checks = raw.get("checks") if isinstance(raw.get("checks"), list) else []
     return {
         "summary": summary,
@@ -1330,15 +1358,7 @@ def _invitee_screening(exp: PLDExpedient) -> dict:
             for row in checks
             if isinstance(row, dict) and row.get("rfc")
         ],
-        "searches": [
-            {
-                "terms": row.get("terms") if isinstance(row.get("terms"), list) else [],
-                "lists": row.get("lists") if isinstance(row.get("lists"), list) else [],
-                "hit_count": int(row.get("hit_count") or 0),
-            }
-            for row in searches
-            if isinstance(row, dict)
-        ],
+        "searches": _screening_searches(raw),
         "review_pending": raw.get("verdict") == "human_review",
     }
 

@@ -32,6 +32,8 @@ from typing import Any, Callable, Literal, TypedDict
 from openai import OpenAI
 from pydantic import BaseModel, ValidationError
 
+from api.privacy.gate import responses_create
+
 logger = logging.getLogger(__name__)
 
 AgentProvider = Literal["openai", "google"]
@@ -427,7 +429,7 @@ class OpenAIAgentLoop(BaseAgentLoop):
                     request["text"] = {
                         "format": _response_text_format_from_pydantic(self.output_schema)
                     }
-                response = self.client.responses.create(**request)
+                response = responses_create(self.client, **request)
             except Exception as e:
                 self._emit(ERROR, {"error": str(e), "iteration": iteration})
                 raise
@@ -603,7 +605,8 @@ class OpenAIAgentLoop(BaseAgentLoop):
         try:
             from api.utils.openai_functions import _response_text_format_from_pydantic
 
-            parse_response = self.client.responses.create(
+            parse_response = responses_create(
+                self.client,
                 model=self.repair_model,
                 instructions=(
                     "Parse the following response into the required JSON format. "

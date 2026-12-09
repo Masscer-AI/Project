@@ -152,11 +152,31 @@ def _organization_id(entity):
 
 
 def _record_search(log: list, result) -> None:
+    from django.utils import timezone
+
+    counts: dict[str, int] = {}
+    names: dict[str, str] = {}
+    for hit in result.hits:
+        slug = str(getattr(hit, "list_slug", "") or "")
+        counts[slug] = counts.get(slug, 0) + 1
+        name = str(getattr(hit, "list_name", "") or "")
+        if name:
+            names[slug] = name
+    listed = list(result.lists) or list(counts)
     log.append(
         {
             "terms": list(result.terms),
-            "lists": list(result.lists),
+            "lists": listed,
             "hit_count": len(result.hits),
+            "results": [
+                {
+                    "list_slug": slug,
+                    "list_name": names.get(slug, ""),
+                    "hit_count": counts.get(slug, 0),
+                }
+                for slug in listed
+            ],
+            "checked_at": timezone.now().isoformat(),
         }
     )
 

@@ -12,6 +12,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from api.privacy.gate import responses_create
+
 logger = logging.getLogger(__name__)
 
 DESCRIPTION_MODEL_SLUG = "gpt-5.6-luna"
@@ -94,7 +96,7 @@ def generate_agent_description(
     )
 
     client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
-    completion = client.responses.create(
+    completion = responses_create(client, 
         model=model_slug,
         instructions=instructions,
         input=user_prompt,

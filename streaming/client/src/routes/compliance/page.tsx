@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import { AppPage } from "../../components/AppPage/AppPage";
+import { watchlistLabel } from "../pld/expediente/watchlistLabels";
 import {
   Badge,
   Box,
@@ -98,7 +99,7 @@ function stepBadgeColor(state: string) {
 }
 
 export default function ComplianceHubPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = parseComplianceTab(searchParams.get("tab"));
@@ -675,6 +676,56 @@ export default function ComplianceHubPage() {
                   <Text size="sm">
                     {t("compliance-list-hits", { hits: progress.screening_hit_count })}
                   </Text>
+                  {(progress.screening_searches || []).length > 0 ? (
+                    <Stack gap={6}>
+                      <Text size="sm" fw={500}>{t("compliance-screening-audit")}</Text>
+                      {progress.screened_at ? (
+                        <Text size="xs" c="dimmed">
+                          {t("compliance-screening-audit-when", {
+                            when: new Date(progress.screened_at).toLocaleString(i18n.language, {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            }),
+                          })}
+                        </Text>
+                      ) : null}
+                      <Table withTableBorder striped>
+                        <Table.Thead>
+                          <Table.Tr>
+                            <Table.Th>{t("compliance-screening-audit-term")}</Table.Th>
+                            <Table.Th>{t("compliance-screening-audit-list")}</Table.Th>
+                            <Table.Th>{t("compliance-screening-audit-result")}</Table.Th>
+                          </Table.Tr>
+                        </Table.Thead>
+                        <Table.Tbody>
+                          {(progress.screening_searches || []).flatMap((search, index) => {
+                            const term = (search.terms || []).join(" ");
+                            const detailed = search.results || [];
+                            const items = detailed.length
+                              ? detailed.map((item) => ({
+                                  list: watchlistLabel(item.list_slug, item.list_name),
+                                  hits: item.hit_count,
+                                }))
+                              : [{
+                                  list: (search.lists || []).map((slug) => watchlistLabel(slug)).join(", "),
+                                  hits: search.hit_count,
+                                }];
+                            return items.map((item, itemIndex) => (
+                              <Table.Tr key={`${index}-${itemIndex}`}>
+                                <Table.Td>{term}</Table.Td>
+                                <Table.Td>{item.list}</Table.Td>
+                                <Table.Td>
+                                  {item.hits === 0
+                                    ? t("compliance-screening-hits_zero")
+                                    : t("compliance-screening-hits", { count: item.hits })}
+                                </Table.Td>
+                              </Table.Tr>
+                            ));
+                          })}
+                        </Table.Tbody>
+                      </Table>
+                    </Stack>
+                  ) : null}
                   <Text size="sm">
                     {t("compliance-ppe-hits", { hits: progress.ppe_hit_count })}
                   </Text>

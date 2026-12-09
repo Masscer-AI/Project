@@ -1,4 +1,6 @@
 from openai import OpenAI
+
+from api.privacy.gate import images_generate, responses_create
 import requests
 from pydantic import BaseModel
 import os
@@ -213,7 +215,7 @@ def create_completion_openai(
     )
     if temperature is not None and not is_reasoning_model:
         kwargs["temperature"] = temperature
-    completion = client.responses.create(**kwargs)
+    completion = responses_create(client, **kwargs)
     return _extract_output_text(completion)
 
 class ExampleStructure(BaseModel):
@@ -228,7 +230,7 @@ def create_structured_completion(
 ):
     client = OpenAI(api_key=api_key)
 
-    completion = client.responses.create(
+    completion = responses_create(client, 
         model=model,
         instructions=system_prompt,
         input=user_prompt,
@@ -305,7 +307,7 @@ def generate_image(
             api_key=api_key,
         )
 
-        response = client.images.generate(
+        response = images_generate(client, 
             model=model,
             prompt=prompt,
             size=size,

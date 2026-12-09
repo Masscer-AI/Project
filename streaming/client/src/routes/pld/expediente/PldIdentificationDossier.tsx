@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
-import { Alert, Badge, Button, Card, Checkbox, Group, Loader, Stack, Stepper, Text, Title } from "@mantine/core";
+import { Alert, Badge, Button, Card, Checkbox, Group, Loader, Stack, Stepper, Table, Text, Title } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { IconAlertTriangle, IconCircleCheck, IconDownload } from "@tabler/icons-react";
 import {
@@ -16,6 +16,7 @@ import { PldClarificationRequests } from "./PldClarificationRequests";
 import { PldNoticeStep } from "./PldNoticeStep";
 import { PldPpeStep } from "./PldPpeStep";
 import { PldRiskDeclarations } from "./PldRiskDeclarations";
+import { watchlistLabel } from "./watchlistLabels";
 
 const MORAL_CHECKS = [
   { code: "rfc_mismatch", key: "compliance-sign-check-rfc" },
@@ -24,17 +25,6 @@ const MORAL_CHECKS = [
   { code: "id_expired_or_unreadable", key: "compliance-sign-check-representative" },
   { code: "controller_missing", key: "compliance-sign-check-controller" },
 ];
-
-const LIST_LABELS: Record<string, string> = {
-  onu_csnu: "ONU",
-  sat_69b: "SAT 69-B",
-  sat_69b_bis: "SAT 69-B Bis",
-  sat_69_firmes: "SAT 69 firmes",
-  sat_69_no_localizados: "SAT 69 no localizados",
-  sat_69_exigibles: "SAT 69 exigibles",
-  sat_69_sentencias: "SAT 69 sentencias",
-  sat_69_csd: "SAT 69 CSD",
-};
 
 type StepId = "data" | "validation" | "lists" | "ppe" | "score" | "notice" | "sign";
 
@@ -165,15 +155,59 @@ export function ProcessBar({
   );
 }
 
+type ScreeningSearch = {
+  terms?: string[];
+  lists?: string[];
+  hit_count?: number;
+  results?: { list_slug?: string; list_name?: string; hit_count?: number }[];
+};
+
+function auditRows(searches: ScreeningSearch[] | undefined) {
+  const rows: { key: string; term: string; list: string; hits: number }[] = [];
+  (searches || []).forEach((search, index) => {
+    const term = (search.terms || []).join(" ").trim();
+    const detailed = search.results || [];
+    if (detailed.length > 0) {
+      detailed.forEach((item, itemIndex) => {
+        rows.push({
+          key: `${index}-${itemIndex}`,
+          term,
+          list: watchlistLabel(item.list_slug || "", item.list_name),
+          hits: item.hit_count || 0,
+        });
+      });
+      return;
+    }
+    const lists = (search.lists || []).map((slug) => watchlistLabel(slug)).filter(Boolean);
+    if (!term && lists.length === 0) return;
+    rows.push({
+      key: String(index),
+      term,
+      list: lists.join(", "),
+      hits: search.hit_count || 0,
+    });
+  });
+  return rows;
+}
+
 function ListsResult({
   checks,
-  listNames,
+  searches,
+  screenedAt,
 }: {
   checks: { role: string; name: string; rfc: string; hit_count: number }[];
-  listNames: string[];
+  searches?: ScreeningSearch[];
+  screenedAt?: string | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const clear = checks.length > 0 && checks.every((item) => item.hit_count === 0);
+  const rows = auditRows(searches);
+  const when = screenedAt
+    ? new Date(screenedAt).toLocaleString(i18n.language, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    : "";
   return (
     <Stack gap="md">
       {clear ? (
@@ -181,18 +215,38 @@ function ListsResult({
           {t("compliance-screening-clear")}
         </Alert>
       ) : null}
-      {listNames.length > 0 ? (
+      {rows.length > 0 ? (
         <Stack gap={8}>
           <Text size="sm" fw={600}>
-            {t("compliance-screening-lists")}
+            {t("compliance-screening-audit")}
           </Text>
-          <Group gap={6}>
-            {listNames.map((name) => (
-              <Badge key={name} variant="outline" color="gray" style={{ textTransform: "none" }}>
-                {name}
-              </Badge>
-            ))}
-          </Group>
+          {when ? (
+            <Text size="xs" c="dimmed">
+              {t("compliance-screening-audit-when", { when })}
+            </Text>
+          ) : null}
+          <Table withTableBorder striped highlightOnHover>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t("compliance-screening-audit-term")}</Table.Th>
+                <Table.Th>{t("compliance-screening-audit-list")}</Table.Th>
+                <Table.Th>{t("compliance-screening-audit-result")}</Table.Th>
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {rows.map((row) => (
+                <Table.Tr key={row.key}>
+                  <Table.Td style={{ overflowWrap: "anywhere" }}>{row.term}</Table.Td>
+                  <Table.Td>{row.list}</Table.Td>
+                  <Table.Td>
+                    {row.hits === 0
+                      ? t("compliance-screening-hits_zero")
+                      : t("compliance-screening-hits", { count: row.hits })}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
         </Stack>
       ) : null}
       <Stack gap="xs">
@@ -245,19 +299,6 @@ function StepContinue({
       {t("compliance-doc-continue")}
     </Button>
   );
-}
-
-function consultedListNames(
-  searches: { lists?: string[] }[] | undefined
-): string[] {
-  const seen: string[] = [];
-  for (const search of searches || []) {
-    for (const slug of search.lists || []) {
-      const label = LIST_LABELS[slug] || slug;
-      if (!seen.includes(label)) seen.push(label);
-    }
-  }
-  return seen;
 }
 
 const FISICA_CHECKS = [
@@ -417,7 +458,6 @@ export function PldIdentificationDossier({
   const signRejected =
     row.expedient?.signing?.status === "rejected" ||
     row.expedient?.signing?.status === "error";
-  const listNames = consultedListNames(row.expedient?.screening?.searches);
   const furthest = flowFurthest(row);
   const ids = stepIds(row);
   const noticeAt = ids.indexOf("notice");
@@ -553,7 +593,8 @@ export function PldIdentificationDossier({
           <Stack gap="sm">
             <ListsResult
               checks={row.expedient?.screening?.checks || []}
-              listNames={listNames}
+              searches={row.expedient?.screening?.searches}
+              screenedAt={row.expedient?.screened_at}
             />
             {screeningPending ? (
               <Alert
@@ -671,7 +712,8 @@ export function PldIdentificationDossier({
           <Stack gap="sm">
             <ListsResult
               checks={row.expedient?.screening?.checks || []}
-              listNames={listNames}
+              searches={row.expedient?.screening?.searches}
+              screenedAt={row.expedient?.screened_at}
             />
             <StepContinue
               onClick={onNext}
@@ -806,7 +848,8 @@ export function PldIdentificationDossier({
         <Stack gap="sm">
           <ListsResult
             checks={row.expedient?.screening?.checks || []}
-            listNames={listNames}
+            searches={row.expedient?.screening?.searches}
+            screenedAt={row.expedient?.screened_at}
           />
           <StepContinue
             onClick={onNext}

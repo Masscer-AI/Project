@@ -7,6 +7,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from api.org_lists.pld import column_looks_like_rfc
+from api.privacy.gate import responses_create
 from api.org_lists.schemas import parse_list_config
 
 logger = logging.getLogger(__name__)
@@ -75,7 +76,7 @@ def _suggest_name_columns(
         examples = ", ".join(row["examples"]) or "(empty)"
         lines.append(f"- {row['name']}: {examples}")
     client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
-    completion = client.responses.create(
+    completion = responses_create(client, 
         model=SUGGEST_MODEL_SLUG,
         instructions=instructions,
         input="\n".join(lines),

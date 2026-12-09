@@ -22,6 +22,7 @@ from typing import Any
 
 from django.core.management.base import BaseCommand
 
+from api.privacy.gate import generate_content
 from api.utils.vertex_gemini_text import (
     DEFAULT_VERTEX_TEXT_MODEL,
     VertexGeminiText,
@@ -312,7 +313,7 @@ class Command(BaseCommand):
                 cfg_kwargs["system_instruction"] = system_instruction_once.strip()
 
             config = genai_types.GenerateContentConfig(**cfg_kwargs)
-            response = client.models.generate_content(
+            response = generate_content(client, 
                 model=model_slug,
                 contents=contents,
                 config=config,

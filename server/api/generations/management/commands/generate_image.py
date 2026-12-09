@@ -11,6 +11,7 @@ from django.core.management.base import BaseCommand
 
 from api.ai_layers.tools.create_image import GOOGLE_IMAGE_LOCATION, _setup_google_credentials
 from api.messaging.models import MessageAttachment
+from api.privacy.gate import generate_content_stream
 
 IMAGE_MIME_PREFIXES = ("image/",)
 
@@ -154,7 +155,7 @@ class Command(BaseCommand):
             image_saved = False
             image_index = 0
 
-            for chunk in client.models.generate_content_stream(
+            for chunk in generate_content_stream(client, 
                 model=model,
                 contents=contents,
                 config=config,

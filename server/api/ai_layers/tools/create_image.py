@@ -24,6 +24,8 @@ from django.utils.text import slugify
 from openai import OpenAI
 from pydantic import BaseModel, Field
 
+from api.privacy.gate import generate_content, images_edit, images_generate
+
 logger = logging.getLogger(__name__)
 
 AspectRatio = Literal["square", "landscape", "portrait"]
@@ -184,7 +186,7 @@ def _generate_image_openai(
     if guidance_attachments:
         image_files = [open(att.file.path, "rb") for att in guidance_attachments]
         try:
-            resp = client.images.edit(
+            resp = images_edit(client, 
                 model=model,
                 image=image_files,
                 prompt=prompt,
@@ -195,7 +197,7 @@ def _generate_image_openai(
             for f in image_files:
                 f.close()
     else:
-        resp = client.images.generate(
+        resp = images_generate(client, 
             model=model,
             prompt=prompt,
             size=size,
@@ -258,7 +260,7 @@ def _generate_image_google(
             ],
         )
 
-        response = client.models.generate_content(
+        response = generate_content(client, 
             model=model,
             contents=[genai_types.Content(role="user", parts=parts)],
             config=config,

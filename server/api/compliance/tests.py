@@ -2857,6 +2857,38 @@ class ScreeningTargetTests(SimpleTestCase):
         self.assertNotIn("OTRO010101AAA", roles.values())
 
 
+class SearchLogTests(SimpleTestCase):
+    def test_records_hits_per_list(self):
+        from api.compliance.screening.agents import _record_search
+        from api.compliance.screening.search_tool import (
+            SearchWatchlistsResult,
+            WatchlistHit,
+        )
+
+        log = []
+        _record_search(
+            log,
+            SearchWatchlistsResult(
+                terms=["XAXX010101000"],
+                lists=["sat_69b", "onu_csnu"],
+                hits=[
+                    WatchlistHit(
+                        list_slug="sat_69b",
+                        reference_number="1",
+                        primary_name="ACME",
+                        record_type="entity",
+                    )
+                ],
+            ),
+        )
+        self.assertEqual(log[0]["terms"], ["XAXX010101000"])
+        self.assertEqual(log[0]["results"][0]["list_slug"], "sat_69b")
+        self.assertEqual(log[0]["results"][0]["hit_count"], 1)
+        self.assertEqual(log[0]["results"][1]["list_slug"], "onu_csnu")
+        self.assertEqual(log[0]["results"][1]["hit_count"], 0)
+        self.assertTrue(log[0]["checked_at"])
+
+
 class FetchUrlToolTests(SimpleTestCase):
     def test_rejects_non_http_url(self):
         from api.ai_layers.tools.fetch_url import fetch_url_impl, is_http_url

@@ -16,12 +16,22 @@ class ScreeningCheck(BaseModel):
     hit_count: int = 0
 
 
+class ScreeningListResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    list_slug: str = ""
+    list_name: str = ""
+    hit_count: int = 0
+
+
 class ScreeningSearch(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     terms: list[str] = Field(default_factory=list)
     lists: list[str] = Field(default_factory=list)
     hit_count: int = 0
+    results: list[ScreeningListResult] = Field(default_factory=list)
+    checked_at: str = ""
 
 
 class ScreeningHit(BaseModel):

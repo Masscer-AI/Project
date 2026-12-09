@@ -38,6 +38,8 @@ import tempfile
 from dataclasses import dataclass
 from typing import Any
 
+from api.privacy.gate import generate_content
+
 DEFAULT_VERTEX_TEXT_MODEL = "gemini-3.5-flash-lite"
 
 def _setup_google_credentials() -> str | None:
@@ -255,7 +257,7 @@ class VertexGeminiText:
             genai_types.GenerateContentConfig(**config_kwargs) if config_kwargs else None
         )
 
-        response = client.models.generate_content(
+        response = generate_content(client, 
             model=resolved_model,
             contents=contents,
             config=config,

@@ -139,17 +139,31 @@ def _screening_lines(entity) -> list[str]:
             f"- {who} RFC {row.get('rfc') or 'sin RFC'}: "
             f"{int(row.get('hit_count') or 0)} coincidencias"
         )
-    seen: list[str] = []
+    when = getattr(exp, "screened_at", None)
+    if when:
+        lines.append(f"Fecha de la consulta: {when.strftime('%d/%m/%Y %H:%M UTC')}.")
     searches = raw.get("searches") if isinstance(raw.get("searches"), list) else []
     for row in searches:
         if not isinstance(row, dict):
             continue
-        for slug in row.get("lists") or []:
-            label = str(slug)
-            if label and label not in seen:
-                seen.append(label)
-    if seen:
-        lines.append("Listas consultadas: " + ", ".join(seen))
+        terms = " ".join(str(term) for term in (row.get("terms") or []) if term).strip()
+        if not terms:
+            terms = "sin término"
+        results = row.get("results") if isinstance(row.get("results"), list) else []
+        if results:
+            for item in results:
+                if not isinstance(item, dict):
+                    continue
+                label = str(item.get("list_name") or item.get("list_slug") or "lista")
+                lines.append(
+                    f"- «{terms}» en {label}: {int(item.get('hit_count') or 0)} coincidencias"
+                )
+            continue
+        labels = ", ".join(str(slug) for slug in (row.get("lists") or []) if slug)
+        lines.append(
+            f"- «{terms}» en {labels or 'listas no registradas'}: "
+            f"{int(row.get('hit_count') or 0)} coincidencias"
+        )
     hits = raw.get("hits") if isinstance(raw.get("hits"), list) else []
     for hit in hits:
         if not isinstance(hit, dict):
