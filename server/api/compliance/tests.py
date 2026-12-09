@@ -2453,6 +2453,32 @@ class ExtractionInputTests(SimpleTestCase):
         self.assertEqual(content[1]["type"], "input_file")
         self.assertTrue(content[1]["file_data"].startswith("data:application/pdf;base64,"))
 
+    def test_docx_is_sent_as_text_so_identifiers_can_be_replaced(self):
+        from io import BytesIO
+
+        from django.core.files.base import ContentFile
+        from docx import Document
+
+        from api.compliance.document_extraction.inspect_tool import extraction_user_content
+
+        doc = Document()
+        table = doc.add_table(rows=1, cols=1)
+        table.cell(0, 0).text = "RFC GODE561231GR8"
+        buf = BytesIO()
+        doc.save(buf)
+
+        class _Doc:
+            content_type = (
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            )
+            original_filename = "factura.docx"
+            file = ContentFile(buf.getvalue(), name="factura.docx")
+
+        content = extraction_user_content(_Doc(), "Extract this")
+        self.assertEqual([part["type"] for part in content], ["input_text", "input_text"])
+        self.assertIn("GODE561231GR8", content[1]["text"])
+        self.assertNotIn("file_data", content[1])
+
 
 
 

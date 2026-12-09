@@ -146,19 +146,22 @@ def settle_clarification_answers(expedient) -> None:
         repair_model=PLD_EXTRACTION_MODEL_SLUG,
         reasoning_effort=PLD_REASONING_EFFORT,
     )
-    result = loop.run(
-        [
-            {
-                "role": "user",
-                "content": (
-                    "Settle these clarifications. Write each form field at most once.\n"
-                    f"Filled: {json.dumps(filled, ensure_ascii=False)}\n"
-                    f"Empty: {json.dumps(empty)}\n"
-                    f"Clarifications:\n{json.dumps(rows, ensure_ascii=False, default=str)}"
-                ),
-            }
-        ]
-    )
+    from api.privacy.scope import using_privacy_organization
+
+    with using_privacy_organization(organization_id):
+        result = loop.run(
+            [
+                {
+                    "role": "user",
+                    "content": (
+                        "Settle these clarifications. Write each form field at most once.\n"
+                        f"Filled: {json.dumps(filled, ensure_ascii=False)}\n"
+                        f"Empty: {json.dumps(empty)}\n"
+                        f"Clarifications:\n{json.dumps(rows, ensure_ascii=False, default=str)}"
+                    ),
+                }
+            ]
+        )
     usage = result.usage or {}
     prompt_tokens = int(usage.get("prompt_tokens") or 0)
     completion_tokens = int(usage.get("completion_tokens") or 0)
@@ -223,18 +226,21 @@ def run_prequalification(entity) -> PrequalificationResult:
         repair_model=PLD_EXTRACTION_MODEL_SLUG,
         reasoning_effort=PLD_REASONING_EFFORT,
     )
-    result = loop.run(
-        [
-            {
-                "role": "user",
-                "content": (
-                    "Precalifica este expediente de identificacion. "
-                    "Devuelve JSON del schema. Paquete:\n"
-                    + packet
-                ),
-            }
-        ]
-    )
+    from api.privacy.scope import using_privacy_organization
+
+    with using_privacy_organization(organization_id):
+        result = loop.run(
+            [
+                {
+                    "role": "user",
+                    "content": (
+                        "Precalifica este expediente de identificacion. "
+                        "Devuelve JSON del schema. Paquete:\n"
+                        + packet
+                    ),
+                }
+            ]
+        )
     usage = result.usage or {}
     prompt_tokens = int(usage.get("prompt_tokens") or 0)
     completion_tokens = int(usage.get("completion_tokens") or 0)

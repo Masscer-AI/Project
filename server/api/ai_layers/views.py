@@ -1134,7 +1134,9 @@ def agent_session_execution_log_for_message(request):
         assistant_message_id=msg_id
     ).order_by("agent_index")
 
-    execution_log_data = AgentSessionExecutionLogSerializer(sessions, many=True).data
+    execution_log_data = AgentSessionExecutionLogSerializer(
+        sessions, many=True, context={"request": request}
+    ).data
     return JsonResponse({"sessions": execution_log_data}, safe=False)
 
 @csrf_exempt

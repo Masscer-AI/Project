@@ -71,6 +71,7 @@ def _extract_text_from_drive_bytes(
     content: bytes,
     file_name: str,
     mime_type: str,
+    organization_id=None,
 ) -> tuple[str, str]:
     """Return (text, resolved_file_name)."""
     if mime_type.startswith("text/") or mime_type in (
@@ -86,7 +87,7 @@ def _extract_text_from_drive_bytes(
 
     buffer = io.BytesIO(content)
     buffer.name = file_name
-    text, resolved_name = read_file_content(buffer)
+    text, resolved_name = read_file_content(buffer, organization_id=organization_id)
     return text.strip(), resolved_name
 
 def import_drive_file_to_document(
@@ -120,7 +121,12 @@ def import_drive_file_to_document(
     meta = provider.get_file_metadata(access_token, file_id)
     modified_time = meta.get("modifiedTime") or ""
 
-    text, file_name = _extract_text_from_drive_bytes(content, file_name, mime_type)
+    text, file_name = _extract_text_from_drive_bytes(
+        content,
+        file_name,
+        mime_type,
+        organization_id=getattr(organization, "id", None),
+    )
     if not text:
         raise IntegrationProviderError("Drive file has no extractable text content.")
 
@@ -204,7 +210,12 @@ def sync_document_from_drive(document: Document) -> Document:
     )
     meta = provider.get_file_metadata(access_token, document.drive_file_id)
 
-    text, file_name = _extract_text_from_drive_bytes(content, file_name, mime_type)
+    text, file_name = _extract_text_from_drive_bytes(
+        content,
+        file_name,
+        mime_type,
+        organization_id=document.organization_id,
+    )
     if not text:
         raise IntegrationProviderError("Drive file has no extractable text content.")
 

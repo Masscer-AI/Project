@@ -338,14 +338,17 @@ def extract_document(doc, language: str = "en") -> PldExtraction:
         )
     if entity is not None and kind != "clarification":
         prompt = f"{prompt}\n\n{form_fill_prompt(entity, scope=scope)}"
-    result = loop.run(
-        [
-            {
-                "role": "user",
-                "content": extraction_user_content(doc, prompt),
-            }
-        ]
-    )
+    from api.privacy.scope import using_privacy_organization
+
+    with using_privacy_organization(organization_id):
+        result = loop.run(
+            [
+                {
+                    "role": "user",
+                    "content": extraction_user_content(doc, prompt),
+                }
+            ]
+        )
     usage = result.usage or {}
     prompt_tokens = int(usage.get("prompt_tokens") or 0)
     completion_tokens = int(usage.get("completion_tokens") or 0)

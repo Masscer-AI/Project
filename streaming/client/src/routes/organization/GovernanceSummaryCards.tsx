@@ -317,6 +317,11 @@ export function GovernanceSummaryCards({
           light={foreverActive ? "green" : "yellow"}
         />
         <Metric
+          label={t("governance-metric-anonymization")}
+          value={policy?.anonymize_model_inputs === false ? t("no") : t("yes")}
+          light={policy?.anonymize_model_inputs === false ? "yellow" : "green"}
+        />
+        <Metric
           label={t("governance-metric-interactions")}
           value={totalMessages !== null ? formatCount(totalMessages) : "—"}
           light={

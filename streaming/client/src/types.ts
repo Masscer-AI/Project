@@ -155,6 +155,18 @@ export type TAgentTaskEvent = {
   ts?: string | null;
 };
 
+export type TAnonymizationReplacement = {
+  kind: string;
+  value: string;
+  token: string;
+};
+
+export type TAnonymizationLog = {
+  enabled: boolean;
+  skipped_files: number;
+  replacements: TAnonymizationReplacement[];
+};
+
 export type TAgentSessionExecutionLog = {
   session_id: string;
   agent_index: number;
@@ -169,6 +181,7 @@ export type TAgentSessionExecutionLog = {
   status: string;
   tool_calls: TAgentSessionToolCall[];
   event_log: TAgentTaskEvent[];
+  anonymization?: TAnonymizationLog | null;
 };
 
 export type TAgentSessionExecutionLogResponse = {
@@ -386,6 +399,7 @@ export type TOrganizationRole = {
 export type TOrganizationDataPolicy = {
   deleted_conversation_retention_days: number | null;
   attachment_retention_days: number | null;
+  anonymize_model_inputs: boolean;
   updated_at: string | null;
   updated_by_id: number | null;
 };

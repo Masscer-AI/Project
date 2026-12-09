@@ -365,18 +365,21 @@ def run_screening(entity) -> ScreeningResult:
         repair_model=PLD_EXTRACTION_MODEL_SLUG,
         reasoning_effort=PLD_REASONING_EFFORT,
     )
-    result = loop.run(
-        [
-            {
-                "role": "user",
-                "content": (
-                    "Cruza este expediente con las listas. "
-                    "Usa search_watchlists. Devuelve JSON del schema. Paquete:\n"
-                    + build_screening_packet(entity, rfc_hits)
-                ),
-            }
-        ]
-    )
+    from api.privacy.scope import using_privacy_organization
+
+    with using_privacy_organization(organization_id):
+        result = loop.run(
+            [
+                {
+                    "role": "user",
+                    "content": (
+                        "Cruza este expediente con las listas. "
+                        "Usa search_watchlists. Devuelve JSON del schema. Paquete:\n"
+                        + build_screening_packet(entity, rfc_hits)
+                    ),
+                }
+            ]
+        )
     usage = result.usage or {}
     prompt_tokens = int(usage.get("prompt_tokens") or 0)
     completion_tokens = int(usage.get("completion_tokens") or 0)

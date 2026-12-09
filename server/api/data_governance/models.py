@@ -24,6 +24,13 @@ class OrganizationDataPolicy(models.Model):
         blank=True,
         help_text="Days to keep file attachments. null = keep forever.",
     )
+    anonymize_model_inputs = models.BooleanField(
+        default=True,
+        help_text=(
+            "When on, identifiers in text sent to AI models are replaced with "
+            "tokens for this organization. No policy row means on."
+        ),
+    )
     updated_by = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,

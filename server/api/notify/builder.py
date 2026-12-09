@@ -163,13 +163,16 @@ Existing notification rules for this alert rule (for context):
 {json.dumps(existing_payload, ensure_ascii=False, indent=2)}
 """
 
+    from api.privacy.scope import using_privacy_organization
+
     try:
-        raw = create_structured_completion(
-            model=DEFAULT_BUILD_MODEL,
-            system_prompt=BUILD_SYSTEM_PROMPT,
-            user_prompt=user_message,
-            response_format=NotificationRuleBuildLLMOutput,
-        )
+        with using_privacy_organization(organization_id):
+            raw = create_structured_completion(
+                model=DEFAULT_BUILD_MODEL,
+                system_prompt=BUILD_SYSTEM_PROMPT,
+                user_prompt=user_message,
+                response_format=NotificationRuleBuildLLMOutput,
+            )
     except Exception as exc:
         logger.exception("notification rule build LLM failed: %s", exc)
         raise RuntimeError("The assistant could not generate a suggestion.") from exc

@@ -207,11 +207,16 @@ def generate_video(video_job_id: int):
     The `resources_query` is a text to search media files in the Pexels API and use as background for the video.
     """
 
-    script = create_structured_completion(
-        system_prompt=_system,
-        response_format=Script,
-        user_prompt=f"Make a video about: `{video_job.about}`",
-    )
+    from api.messaging.tasks import get_user_organization
+    from api.privacy.scope import using_privacy_organization
+
+    organization = get_user_organization(video_job.user)
+    with using_privacy_organization(organization.id if organization else None):
+        script = create_structured_completion(
+            system_prompt=_system,
+            response_format=Script,
+            user_prompt=f"Make a video about: `{video_job.about}`",
+        )
     video = Video.objects.create(title=script.title, video_generation_job=video_job)
 
     spoken = ""

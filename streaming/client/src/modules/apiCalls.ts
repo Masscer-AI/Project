@@ -3603,6 +3603,7 @@ export const updateOrganizationDataPolicy = async (
   data: {
     deleted_conversation_retention_days?: number | null;
     attachment_retention_days?: number | null;
+    anonymize_model_inputs?: boolean;
   }
 ) => {
   return makeAuthenticatedRequest<TOrganizationDataPolicy>(

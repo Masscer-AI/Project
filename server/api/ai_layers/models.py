@@ -311,12 +311,15 @@ class Agent(models.Model):
         current_datetime = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         _system += f"\nThe current date and time is {current_datetime} in you need to use it in your response"
-        response = create_structured_completion(
-            system_prompt=_system,
-            user_prompt=user_message,
-            model="gpt-4o-mini",
-            response_format=response_format,
-        )
+        from api.privacy.scope import using_privacy_organization
+
+        with using_privacy_organization(self.organization_id):
+            response = create_structured_completion(
+                system_prompt=_system,
+                user_prompt=user_message,
+                model="gpt-4o-mini",
+                response_format=response_format,
+            )
 
         return response
 
@@ -391,6 +394,7 @@ class AgentSession(models.Model):
     inputs = models.JSONField(default=dict)
     outputs = models.JSONField(default=dict)
     event_log = models.JSONField(default=list, blank=True)
+    anonymization_log = models.JSONField(null=True, blank=True)
 
     iterations = models.PositiveIntegerField(default=0)
     tool_calls_count = models.PositiveIntegerField(default=0)

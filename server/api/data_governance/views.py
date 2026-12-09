@@ -57,17 +57,28 @@ class OrganizationDataPolicyView(View):
             return JsonResponse({"error": str(exc)}, status=400)
 
         policy, _ = OrganizationDataPolicy.objects.get_or_create(organization=org)
-        policy.deleted_conversation_retention_days = parsed.deleted_conversation_retention_days
-        policy.attachment_retention_days = parsed.attachment_retention_days
+        update_fields = []
+        if "deleted_conversation_retention_days" in parsed.model_fields_set:
+            policy.deleted_conversation_retention_days = (
+                parsed.deleted_conversation_retention_days
+            )
+            update_fields.append("deleted_conversation_retention_days")
+        if "attachment_retention_days" in parsed.model_fields_set:
+            policy.attachment_retention_days = parsed.attachment_retention_days
+            update_fields.append("attachment_retention_days")
+        if "anonymize_model_inputs" in parsed.model_fields_set:
+            if parsed.anonymize_model_inputs is None:
+                return JsonResponse(
+                    {"error": "anonymize_model_inputs must be true or false"},
+                    status=400,
+                )
+            policy.anonymize_model_inputs = parsed.anonymize_model_inputs
+            update_fields.append("anonymize_model_inputs")
+        if not update_fields:
+            return JsonResponse(serialize_policy(policy))
         policy.updated_by = request.user
-        policy.save(
-            update_fields=[
-                "deleted_conversation_retention_days",
-                "attachment_retention_days",
-                "updated_by",
-                "updated_at",
-            ]
-        )
+        update_fields.extend(["updated_by", "updated_at"])
+        policy.save(update_fields=update_fields)
         return JsonResponse(serialize_policy(policy))
 
 

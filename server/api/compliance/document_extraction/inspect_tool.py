@@ -8,6 +8,7 @@ import os
 
 from openai import OpenAI
 
+from api.privacy.docx_text import docx_plain_text
 from api.privacy.gate import responses_create
 from pydantic import BaseModel, Field
 
@@ -99,6 +100,12 @@ def extraction_user_content(doc, prompt: str) -> list[dict]:
             {"type": "input_text", "text": prompt},
             {"type": "input_text", "text": decoded[:200000]},
         ]
+    docx_text = docx_plain_text(raw, filename, mime)
+    if docx_text:
+        return [
+            {"type": "input_text", "text": prompt},
+            {"type": "input_text", "text": docx_text[:200000]},
+        ]
     b64 = base64.b64encode(raw).decode("ascii")
     if mime.startswith("image/"):
         return [
@@ -129,8 +136,18 @@ def inspect_pld_document_file(
     b64 = base64.b64encode(raw).decode("ascii")
     mime = doc.content_type or "application/octet-stream"
     filename = doc.original_filename or (doc.file.name.split("/")[-1] if doc.file.name else "document")
+    docx_text = docx_plain_text(raw, filename, mime)
     is_image = mime.startswith("image/")
-    if is_image:
+    if docx_text:
+        content = [
+            {"type": "input_text", "text": question},
+            {"type": "input_text", "text": docx_text[:200000]},
+        ]
+        instructions = (
+            "Answer about this Word document from the extracted text. Be precise. "
+            "If a field is not in the text, say so. Never invent RFC, CURP, or ownership percentages."
+        )
+    elif is_image:
         content = [
             {"type": "input_text", "text": question},
             {"type": "input_image", "image_url": f"data:{mime};base64,{b64}"},

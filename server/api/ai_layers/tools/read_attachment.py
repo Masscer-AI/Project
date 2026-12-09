@@ -1,7 +1,7 @@
 """
 Tool for reading message attachments by ID and answering questions about them.
 
-Supports images (via vision) and documents (PDF, DOCX, etc. via input_file).
+Supports images (via vision), Word as extracted text, and other documents via input_file.
 Uses OpenAI to analyze the content and answer the provided question.
 """
 
@@ -63,7 +63,7 @@ def _read_attachment_impl(
 
     Validates that the attachment is in the current conversation, or belongs
     to the same user (cross-conversation).
-    For images: uses vision API. For documents: uses input_file with base64.
+    For images: uses vision API. Word is extracted to text. Other documents use input_file.
     """
     from api.ai_layers.tools.attachment_access import user_can_access_attachment
     from api.messaging.models import MessageAttachment
@@ -129,7 +129,7 @@ def _process_image(att, question: str) -> ReadAttachmentResult:
         raise ValueError(f"Failed to analyze image: {str(e)}")
 
 def _process_document(att, question: str) -> ReadAttachmentResult:
-    """Process document (PDF, DOCX, etc.) via input_file."""
+    """Answer from extracted text, or from the file when the text cannot be read."""
     import os
 
     client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
@@ -173,6 +173,16 @@ def _process_document(att, question: str) -> ReadAttachmentResult:
                 "text": (
                     f"{question}\n\n<SPREADSHEET filename=\"{filename}\">\n"
                     f"{spreadsheet_text}\n</SPREADSHEET>"
+                ),
+            }
+        ]
+    elif (docx_text := _extract_docx_text_for_model(raw, filename, mime)):
+        content = [
+            {
+                "type": "input_text",
+                "text": (
+                    f"{question}\n\n<DOCX filename=\"{filename}\">\n"
+                    f"{docx_text[:120000]}\n</DOCX>"
                 ),
             }
         ]
@@ -244,6 +254,16 @@ _TEXT_FILE_EXTENSIONS = {
     "graphql",
     "gql",
 }
+
+
+def _extract_docx_text_for_model(raw: bytes, filename: str, mime: str) -> str | None:
+    """Word text for the model. None keeps the file path for unreadable documents."""
+    from api.privacy.docx_text import docx_plain_text
+
+    text = docx_plain_text(raw, filename, mime)
+    if not text:
+        return None
+    return text
 
 
 def _extract_text_file_for_model(raw: bytes, filename: str, mime: str) -> str | None:

@@ -290,13 +290,16 @@ def generate_agent_profile_picture(agent_id: int):
     Based on the description above, generate a  60 words (max) description of a movie characters representing the AI agent in a frontal view to the camera in an artistical way.
     """
 
-    prompt = create_completion_openai(
-        system_prompt=_system,
-        user_message="",
-        model="gpt-4o-mini",
-    )
+    from api.privacy.scope import using_privacy_organization
 
-    image_url = generate_image(prompt, model="dall-e-3", size="1024x1024")
+    with using_privacy_organization(agent.organization_id):
+        prompt = create_completion_openai(
+            system_prompt=_system,
+            user_message="",
+            model="gpt-4o-mini",
+        )
+
+        image_url = generate_image(prompt, model="dall-e-3", size="1024x1024")
     agent.profile_picture_url = image_url
     agent.save()
     printer.cyan(f"Profile picture generated for agent {agent.name}")

@@ -360,17 +360,24 @@ def deliver_whatsapp_reply(
 
     if inbound_wamid and user_msg and user_msg.text:
         try:
-            emoji = _pick_whatsapp_reaction(user_msg.text, body)
-            send_reaction(
-                ws_number.platform_id,
-                conversation.whatsapp_user_number,
-                inbound_wamid,
-                emoji,
-            )
-            umeta = dict(user_msg.metadata or {})
-            umeta["whatsapp_reaction"] = emoji
-            user_msg.metadata = umeta
-            user_msg.save(update_fields=["metadata"])
+            from api.privacy.scope import using_privacy_organization
+
+            organization_id = conversation.organization_id
+            if organization_id is None:
+                ws_agent = getattr(conversation.ws_number, "agent", None)
+                organization_id = getattr(ws_agent, "organization_id", None)
+            with using_privacy_organization(organization_id):
+                emoji = _pick_whatsapp_reaction(user_msg.text, body)
+                send_reaction(
+                    ws_number.platform_id,
+                    conversation.whatsapp_user_number,
+                    inbound_wamid,
+                    emoji,
+                )
+                umeta = dict(user_msg.metadata or {})
+                umeta["whatsapp_reaction"] = emoji
+                user_msg.metadata = umeta
+                user_msg.save(update_fields=["metadata"])
         except Exception as e:
             printer.red(f"WhatsApp reaction skipped: {e}")
 

@@ -309,6 +309,7 @@ class AgentSessionExecutionLogSerializer(serializers.ModelSerializer):
     status = serializers.SerializerMethodField()
     tool_calls = serializers.SerializerMethodField()
     event_log = serializers.SerializerMethodField()
+    anonymization = serializers.SerializerMethodField()
 
     class Meta:
         model = AgentSession
@@ -326,6 +327,7 @@ class AgentSessionExecutionLogSerializer(serializers.ModelSerializer):
             "status",
             "tool_calls",
             "event_log",
+            "anonymization",
         ]
         read_only_fields = fields
 
@@ -340,6 +342,41 @@ class AgentSessionExecutionLogSerializer(serializers.ModelSerializer):
     def get_model_slug(self, obj):
         model = obj.inputs.get("model") if isinstance(obj.inputs, dict) else None
         return _extract_slug(model)
+
+    def get_anonymization(self, obj):
+        """Real identifiers for the organization owner. Everyone else gets nothing."""
+        raw = obj.anonymization_log
+        if not isinstance(raw, dict):
+            return None
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if user is None or not getattr(user, "is_authenticated", False):
+            return None
+        organization_id = raw.get("organization_id")
+        if not organization_id:
+            return None
+        from api.authenticate.models import Organization
+
+        if not Organization.objects.filter(pk=organization_id, owner_id=user.id).exists():
+            return None
+        replacements = []
+        for row in raw.get("replacements") or []:
+            if not isinstance(row, dict):
+                continue
+            kind = row.get("kind")
+            value = row.get("value")
+            token = row.get("token")
+            if not all(isinstance(item, str) and item for item in (kind, value, token)):
+                continue
+            replacements.append({"kind": kind, "value": value, "token": token})
+        skipped = raw.get("skipped_files")
+        if not isinstance(skipped, int) or skipped < 0:
+            skipped = 0
+        return {
+            "enabled": bool(raw.get("enabled", True)),
+            "skipped_files": skipped,
+            "replacements": replacements,
+        }
 
     def get_status(self, obj):
         if isinstance(obj.outputs, dict):

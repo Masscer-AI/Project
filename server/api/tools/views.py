@@ -267,9 +267,14 @@ class PromptNodeView(View):
         printer.red(f"SYSTEM PROMPT: {system_prompt}")
         printer.red(f"USER MESSAGE: {user_message}")
         printer.red(f"MODEL: {model}")
-        response = create_completion_openai(
-            system_prompt=system_prompt, user_message=user_message, model=model
-        )
+        from api.messaging.tasks import get_user_organization
+        from api.privacy.scope import using_privacy_organization
+
+        organization = get_user_organization(request.user)
+        with using_privacy_organization(organization.id if organization else None):
+            response = create_completion_openai(
+                system_prompt=system_prompt, user_message=user_message, model=model
+            )
         return JsonResponse({"response": response})
 
 @method_decorator(csrf_exempt, name="dispatch")

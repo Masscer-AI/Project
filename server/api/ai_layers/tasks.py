@@ -5,6 +5,13 @@ import traceback as tb
 import json
 import re
 from celery import shared_task
+
+from api.privacy.scope import (
+    bind_privacy_scope,
+    set_privacy_organization,
+    store_anonymization_log,
+)
+
 from .actions import generate_agent_profile_picture
 
 logger = logging.getLogger(__name__)
@@ -1048,6 +1055,7 @@ Files are sent separately, so do not paste markdown attachment links in the mess
 """
 
 @shared_task
+@bind_privacy_scope
 def conversation_agent_task(
     conversation_id: str,
     user_inputs: list[dict],
@@ -1264,6 +1272,8 @@ def conversation_agent_task(
                 "error": "organization_billing_blocked",
                 "billing_reason": billing_reason,
             }
+
+    set_privacy_organization(billing_org_id)
 
     agent_sessions_created = []
     agent_event_log: list[dict] = []
@@ -1776,6 +1786,9 @@ def conversation_agent_task(
                 widget_agent = getattr(conversation.chat_widget, "agent", None)
                 if widget_agent:
                     organization = getattr(widget_agent, "organization", None)
+            set_privacy_organization(
+                organization.id if organization else billing_org_id
+            )
 
             from api.ai_layers.tools import WHATSAPP_TEMPLATE_AGENT_TOOL_NAMES
             from api.ai_layers.tools.calendar_tool_helpers import CALENDAR_AGENT_TOOL_NAMES
@@ -2378,7 +2391,10 @@ def conversation_agent_task(
                 from django.utils import timezone
                 session.ended_at = timezone.now()
                 session.event_log = agent_event_log
-                session.save(update_fields=["ended_at", "event_log"])
+                cancel_fields = ["ended_at", "event_log"]
+                if store_anonymization_log(session):
+                    cancel_fields.append("anonymization_log")
+                session.save(update_fields=cancel_fields)
                 
                 emit_event("agent_complete", {
                     "agent_slug": agent.slug,
@@ -2495,6 +2511,7 @@ def conversation_agent_task(
 
             session.outputs = outputs_data
             session.event_log = agent_event_log
+            store_anonymization_log(session)
             session.iterations = agent_run_result.iterations
             session.tool_calls_count = len(agent_run_result.tool_calls)
             session.ended_at = timezone.now()
@@ -2843,6 +2860,15 @@ def conversation_agent_task(
             ).model_dump()
             last_session.outputs = outputs_data
             last_session.event_log = agent_event_log
+            error_fields = [
+                "outputs",
+                "event_log",
+                "ended_at",
+                "total_duration",
+                "tool_calls_count",
+            ]
+            if store_anonymization_log(last_session):
+                error_fields.append("anonymization_log")
             last_session.ended_at = timezone.now()
             last_session.tool_calls_count = sum(
                 1 for m in last_session.outputs.get("messages", [])
@@ -2852,9 +2878,7 @@ def conversation_agent_task(
                 last_session.total_duration = (
                     timezone.now() - last_session.started_at
                 ).total_seconds()
-            last_session.save(
-                update_fields=["outputs", "event_log", "ended_at", "total_duration", "tool_calls_count"]
-            )
+            last_session.save(update_fields=error_fields)
 
         from api.ai_layers.agent_task_helpers import clear_agent_task_active
 

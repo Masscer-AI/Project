@@ -340,13 +340,17 @@ INSTRUCCIONES:
 IMPORTANTE: Solo levanta alertas si la conversación realmente cumple con los requerimientos especificados en el campo "trigger" de cada regla."""
         
         try:
-            analysis = create_structured_completion(
-                model="gpt-4o",
-                system_prompt=system_prompt,
-                user_prompt=messages_context,
-                response_format=ConversationAnalysisResult,
-                api_key=api_key,
-            )
+            from api.privacy.scope import using_privacy_organization
+
+            organization_id = conversation.organization_id or organization.id
+            with using_privacy_organization(organization_id):
+                analysis = create_structured_completion(
+                    model="gpt-4o",
+                    system_prompt=system_prompt,
+                    user_prompt=messages_context,
+                    response_format=ConversationAnalysisResult,
+                    api_key=api_key,
+                )
             
             logger.info(f"Analysis completed for conversation {conversation_uuid}")
             logger.info(f"Reasoning: {(analysis.reasoning or '')[:200]}...")

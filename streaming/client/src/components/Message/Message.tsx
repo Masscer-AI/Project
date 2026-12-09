@@ -43,6 +43,7 @@ import {
   Group,
   Loader as MantineLoader,
   ScrollArea,
+  Table,
   Popover,
   ThemeIcon,
   UnstyledButton,
@@ -954,6 +955,69 @@ const ExecutionLogToolCall = ({ toolCall }: { toolCall: TAgentSessionToolCall })
   );
 };
 
+const ExecutionLogAnonymization = ({
+  log,
+}: {
+  log: NonNullable<TAgentSessionExecutionLog["anonymization"]>;
+}) => {
+  const { t } = useTranslation();
+  const replacements = log.replacements ?? [];
+  return (
+    <Stack gap="xs">
+      <Text size="sm" fw={600}>
+        {t("execution-log-anonymization-title")}
+      </Text>
+      <Text size="sm" c="dimmed">
+        {log.enabled
+          ? t("execution-log-anonymization-on")
+          : t("execution-log-anonymization-off")}
+      </Text>
+      {log.enabled && replacements.length === 0 && (
+        <Text size="sm">{t("execution-log-anonymization-none")}</Text>
+      )}
+      {log.skipped_files === 1 && (
+        <Text size="sm">{t("execution-log-anonymization-skipped-one")}</Text>
+      )}
+      {log.skipped_files > 1 && (
+        <Text size="sm">
+          {t("execution-log-anonymization-skipped-other", {
+            count: log.skipped_files,
+          })}
+        </Text>
+      )}
+      {replacements.length > 0 && (
+        <Table withTableBorder withColumnBorders>
+          <Table.Thead>
+            <Table.Tr>
+              <Table.Th>{t("execution-log-anonymization-detected")}</Table.Th>
+              <Table.Th>{t("execution-log-anonymization-replaced")}</Table.Th>
+            </Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {replacements.map((row) => (
+              <Table.Tr key={`${row.kind}:${row.value}:${row.token}`}>
+                <Table.Td>
+                  <Text size="sm" ff="monospace" style={{ wordBreak: "break-all" }}>
+                    {row.value}
+                  </Text>
+                  <Text size="xs" c="dimmed">
+                    {row.kind}
+                  </Text>
+                </Table.Td>
+                <Table.Td>
+                  <Text size="sm" ff="monospace">
+                    {row.token}
+                  </Text>
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      )}
+    </Stack>
+  );
+};
+
 const ExecutionLogModal = ({
   opened,
   onClose,
@@ -1038,6 +1102,10 @@ const ExecutionLogModal = ({
                           </Text>
                         </div>
                       </Group>
+
+                      {session.anonymization && (
+                        <ExecutionLogAnonymization log={session.anonymization} />
+                      )}
 
                       {session.event_log && session.event_log.length > 0 && (
                         <details>

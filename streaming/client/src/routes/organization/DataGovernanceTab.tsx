@@ -12,6 +12,7 @@ import {
   NativeSelect,
   NumberInput,
   Stack,
+  Switch,
   Text,
   Title,
 } from "@mantine/core";
@@ -75,6 +76,8 @@ export function DataGovernanceTab({ organizationId }: Props) {
   const [attachmentDays, setAttachmentDays] = useState<string | number>("");
   const [savingPolicy, setSavingPolicy] = useState(false);
   const [loadingPolicy, setLoadingPolicy] = useState(true);
+  const [anonymizeModelInputs, setAnonymizeModelInputs] = useState(true);
+  const [savingAnonymization, setSavingAnonymization] = useState(false);
 
   const [jobs, setJobs] = useState<TDataExportJob[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(true);
@@ -100,6 +103,7 @@ export function DataGovernanceTab({ organizationId }: Props) {
       setPolicy(data);
       setDeletedDays(data.deleted_conversation_retention_days ?? "");
       setAttachmentDays(data.attachment_retention_days ?? "");
+      setAnonymizeModelInputs(data.anonymize_model_inputs !== false);
     } catch (e) {
       console.error(e);
       toast.error(t("data-governance-load-error"));
@@ -154,12 +158,33 @@ export function DataGovernanceTab({ organizationId }: Props) {
         payload
       );
       setPolicy(updated);
+      setAnonymizeModelInputs(updated.anonymize_model_inputs !== false);
       toast.success(t("data-governance-policy-saved"));
     } catch (e) {
       console.error(e);
       toast.error(t("data-governance-policy-save-error"));
     } finally {
       setSavingPolicy(false);
+    }
+  };
+
+  const handleAnonymizationChange = async (checked: boolean) => {
+    const previous = anonymizeModelInputs;
+    setAnonymizeModelInputs(checked);
+    setSavingAnonymization(true);
+    try {
+      const updated = await updateOrganizationDataPolicy(organizationId, {
+        anonymize_model_inputs: checked,
+      });
+      setPolicy(updated);
+      setAnonymizeModelInputs(updated.anonymize_model_inputs !== false);
+      toast.success(t("data-governance-anonymization-saved"));
+    } catch (e) {
+      console.error(e);
+      setAnonymizeModelInputs(previous);
+      toast.error(t("data-governance-anonymization-save-error"));
+    } finally {
+      setSavingAnonymization(false);
     }
   };
 
@@ -227,6 +252,28 @@ export function DataGovernanceTab({ organizationId }: Props) {
         policy={policy}
         policyLoading={loadingPolicy}
       />
+
+      <Card withBorder p="lg">
+        <Title order={4} mb="xs">
+          {t("data-governance-anonymization-title")}
+        </Title>
+        <Text size="sm" c="dimmed" mb="md">
+          {t("data-governance-anonymization-description")}
+        </Text>
+        {loadingPolicy ? (
+          <Loader size="sm" />
+        ) : (
+          <Switch
+            label={t("data-governance-anonymization-switch")}
+            checked={anonymizeModelInputs}
+            disabled={savingAnonymization}
+            onChange={(e) => {
+              const checked = e.currentTarget.checked;
+              void handleAnonymizationChange(checked);
+            }}
+          />
+        )}
+      </Card>
 
       <Card withBorder p="lg">
         <Title order={4} mb="xs">

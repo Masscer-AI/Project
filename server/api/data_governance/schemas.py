@@ -25,6 +25,7 @@ class OrganizationDataPolicySchema(BaseModel):
         ge=MIN_ATTACHMENT_RETENTION_DAYS,
         description="null = keep forever",
     )
+    anonymize_model_inputs: Optional[bool] = None
 
 
 class ConversationsExportCategory(BaseModel):

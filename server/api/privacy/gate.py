@@ -218,6 +218,9 @@ class Gate:
         token = f"[{kind}_{count}]"
         self._by_value[key] = token
         self._by_token[token] = value
+        from api.privacy.scope import record_replacement
+
+        record_replacement(kind, value, token)
         return token
 
     def redact(self, value: Any) -> Any:
@@ -291,6 +294,12 @@ def _transform_dict(value: dict, gate: Gate, *, restore: bool, seen: set[int]) -
         output: dict[Any, Any] = {}
         for key, item in value.items():
             if (isinstance(key, str) and key in _BINARY_KEYS) or (media and key == "data"):
+                if not restore and (
+                    key in {"file_data", "image_url"} or (media and key == "data")
+                ):
+                    from api.privacy.scope import record_skipped_file
+
+                    record_skipped_file()
                 output[key] = item
                 continue
             mapped = _transform(item, gate, restore=restore, seen=seen)
@@ -360,6 +369,12 @@ def _transform_model(value: Any, fields: dict, gate: Gate, *, restore: bool, see
 
 
 def _call(client_method, **kwargs):
+    from api.privacy.scope import anonymization_enabled, note_model_call
+
+    enabled = anonymization_enabled()
+    note_model_call(enabled)
+    if not enabled:
+        return client_method(**kwargs)
     gate = Gate()
     redacted = gate.redact(kwargs)
     response = client_method(**redacted)
@@ -395,6 +410,13 @@ def chat_completions_create(client, **kwargs):
 
 
 def generate_content_stream(client, **kwargs) -> Iterator[Any]:
+    from api.privacy.scope import anonymization_enabled, note_model_call
+
+    enabled = anonymization_enabled()
+    note_model_call(enabled)
+    if not enabled:
+        yield from client.models.generate_content_stream(**kwargs)
+        return
     gate = Gate()
     redacted = gate.redact(kwargs)
     for chunk in client.models.generate_content_stream(**redacted):

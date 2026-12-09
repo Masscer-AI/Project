@@ -9,6 +9,7 @@ class OrganizationDataPolicyAdmin(admin.ModelAdmin):
         "organization",
         "deleted_conversation_retention_days",
         "attachment_retention_days",
+        "anonymize_model_inputs",
         "updated_at",
     )
     search_fields = ("organization__name",)

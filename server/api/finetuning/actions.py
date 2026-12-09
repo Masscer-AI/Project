@@ -144,12 +144,20 @@ def start_generator(generator_id):
         printer.error(f"Generator {generator_id} has no agents assigned")
         return False
 
-    response = create_structured_completion(
-        model="gpt-4o-mini",
-        system_prompt=generator.get_system_prompt(),
-        response_format=GeneratorResponse,
-        user_prompt="Generate completions for the agents",
+    from api.privacy.scope import using_privacy_organization
+
+    organization_id = (
+        generator.agents.exclude(organization_id=None)
+        .values_list("organization_id", flat=True)
+        .first()
     )
+    with using_privacy_organization(organization_id):
+        response = create_structured_completion(
+            model="gpt-4o-mini",
+            system_prompt=generator.get_system_prompt(),
+            response_format=GeneratorResponse,
+            user_prompt="Generate completions for the agents",
+        )
 
     completion_rows = [
         Completion(

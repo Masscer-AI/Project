@@ -5,6 +5,7 @@ def serialize_policy(policy: OrganizationDataPolicy) -> dict:
     return {
         "deleted_conversation_retention_days": policy.deleted_conversation_retention_days,
         "attachment_retention_days": policy.attachment_retention_days,
+        "anonymize_model_inputs": policy.anonymize_model_inputs,
         "updated_at": policy.updated_at.isoformat() if policy.updated_at else None,
         "updated_by_id": policy.updated_by_id,
     }

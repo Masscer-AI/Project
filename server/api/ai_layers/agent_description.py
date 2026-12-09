@@ -95,14 +95,18 @@ def generate_agent_description(
         f"Greeting/salute:\n{_truncate(agent_salute, 500)}\n"
     )
 
+    from api.privacy.scope import using_privacy_organization
+
     client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
-    completion = responses_create(client, 
-        model=model_slug,
-        instructions=instructions,
-        input=user_prompt,
-        text={"format": _response_text_format_from_pydantic(_AgentDescriptionOut)},
-        max_output_tokens=800,
-    )
+    with using_privacy_organization(organization_id or getattr(agent, "organization_id", None)):
+        completion = responses_create(
+            client,
+            model=model_slug,
+            instructions=instructions,
+            input=user_prompt,
+            text={"format": _response_text_format_from_pydantic(_AgentDescriptionOut)},
+            max_output_tokens=800,
+        )
 
     prompt_tokens, completion_tokens = _usage_from_response(completion)
     if prompt_tokens or completion_tokens:

@@ -59,13 +59,24 @@ class DataGovernanceSchemaTests(TestCase):
 
 class DataGovernanceApiTests(TestCase):
     def setUp(self):
+        Currency.objects.get_or_create(
+            name="Compute Unit", defaults={"one_usd_is": 1000}
+        )
+        provider = AIProvider.objects.create(name="DG OpenAI")
+        LanguageModel.objects.create(
+            provider=provider,
+            name="DG LLM",
+            slug="dg-test-llm",
+        )
         self.user = User.objects.create_user(
             username="dgowner",
             email="dgowner@example.com",
             password="pass",
         )
         self.org = Organization.objects.create(name="DG Org", owner=self.user)
-        UserProfile.objects.create(user=self.user, organization=self.org)
+        profile = UserProfile.objects.get(user=self.user)
+        profile.organization = self.org
+        profile.save(update_fields=["organization"])
         self.token, _ = Token.get_or_create(user=self.user, token_type="permanent")
         self.client = Client()
 
@@ -83,6 +94,7 @@ class DataGovernanceApiTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         body = resp.json()
         self.assertIsNone(body["deleted_conversation_retention_days"])
+        self.assertTrue(body["anonymize_model_inputs"])
         self.assertTrue(
             OrganizationDataPolicy.objects.filter(organization=self.org).exists()
         )
@@ -98,6 +110,25 @@ class DataGovernanceApiTests(TestCase):
         policy = OrganizationDataPolicy.objects.get(organization=self.org)
         self.assertEqual(policy.deleted_conversation_retention_days, 30)
         self.assertEqual(policy.attachment_retention_days, 14)
+        self.assertTrue(policy.anonymize_model_inputs)
+
+    def test_anonymization_patch_does_not_clear_retention(self):
+        from api.privacy.scope import organization_anonymizes_model_inputs
+
+        url = f"/v1/data-governance/organizations/{self.org.id}/policy/"
+        self._auth(
+            "patch",
+            url,
+            {"deleted_conversation_retention_days": 30, "attachment_retention_days": 14},
+        )
+        resp = self._auth("patch", url, {"anonymize_model_inputs": False})
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(resp.json()["anonymize_model_inputs"])
+        policy = OrganizationDataPolicy.objects.get(organization=self.org)
+        self.assertEqual(policy.deleted_conversation_retention_days, 30)
+        self.assertEqual(policy.attachment_retention_days, 14)
+        self.assertFalse(organization_anonymizes_model_inputs(self.org.id))
+        self.assertTrue(organization_anonymizes_model_inputs(None))
 
     def test_create_export_job(self):
         url = f"/v1/data-governance/organizations/{self.org.id}/exports/"

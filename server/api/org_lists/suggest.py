@@ -75,14 +75,18 @@ def _suggest_name_columns(
     for row in candidates:
         examples = ", ".join(row["examples"]) or "(empty)"
         lines.append(f"- {row['name']}: {examples}")
+    from api.privacy.scope import using_privacy_organization
+
     client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
-    completion = responses_create(client, 
-        model=SUGGEST_MODEL_SLUG,
-        instructions=instructions,
-        input="\n".join(lines),
-        text={"format": _response_text_format_from_pydantic(_NameColumnsOut)},
-        max_output_tokens=400,
-    )
+    with using_privacy_organization(organization_id):
+        completion = responses_create(
+            client,
+            model=SUGGEST_MODEL_SLUG,
+            instructions=instructions,
+            input="\n".join(lines),
+            text={"format": _response_text_format_from_pydantic(_NameColumnsOut)},
+            max_output_tokens=400,
+        )
     usage = getattr(completion, "usage", None)
     prompt_tokens = int(getattr(usage, "input_tokens", 0) or 0) if usage else 0
     completion_tokens = int(getattr(usage, "output_tokens", 0) or 0) if usage else 0

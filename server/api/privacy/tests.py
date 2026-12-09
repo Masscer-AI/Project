@@ -1,10 +1,19 @@
 import re
 from pathlib import Path
 
-from django.test import SimpleTestCase
+from unittest.mock import patch
+
+from django.contrib.auth.models import User
+from django.test import SimpleTestCase, TestCase
 from pydantic import BaseModel
+from rest_framework.test import APIClient
 
 from api.privacy.gate import Gate, responses_create
+from api.privacy.scope import (
+    pop_anonymization_log,
+    store_anonymization_log,
+    using_privacy_organization,
+)
 
 _RAW_CALLS = (
     ".responses.create(",
@@ -132,6 +141,94 @@ class PrivacyGateTests(SimpleTestCase):
         self.assertEqual(result.output_text, "RFC GODE561231GR8")
         self.assertEqual(result.output[0].arguments, '{"rfc": "GODE561231GR8"}')
 
+    def test_missing_organization_stays_anonymized(self):
+        message = {"role": "user", "content": "RFC GODE561231GR8"}
+        client = _Client()
+        with using_privacy_organization(None):
+            responses_create(client, input=[message])
+        self.assertEqual(client.box["seen"]["input"][0]["content"], "RFC [RFC_1]")
+
+    def test_organization_can_send_identifiers_as_written(self):
+        class _Echo:
+            def __init__(self):
+                self.seen = None
+
+            def create(self, **kwargs):
+                self.seen = kwargs
+                return kwargs["input"]
+
+        class _EchoClient:
+            def __init__(self):
+                self.responses = _Echo()
+
+        client = _EchoClient()
+        payload = [{"role": "user", "content": "RFC GODE561231GR8"}]
+        with patch(
+            "api.privacy.scope.organization_anonymizes_model_inputs",
+            return_value=False,
+        ):
+            with using_privacy_organization("org-1"):
+                responses_create(client, input=payload)
+        self.assertEqual(client.responses.seen["input"][0]["content"], "RFC GODE561231GR8")
+
+    def test_scope_records_what_was_replaced_and_which_files_were_skipped(self):
+        class _Box:
+            anonymization_log = None
+
+        message = {
+            "role": "user",
+            "content": "RFC GODE561231GR8 and again GODE561231GR8",
+        }
+        client = _Client()
+        session = _Box()
+        organization_id = "11111111-1111-1111-1111-111111111111"
+        with patch(
+            "api.privacy.scope.organization_anonymizes_model_inputs",
+            return_value=True,
+        ):
+            with using_privacy_organization(organization_id):
+                responses_create(
+                    client,
+                    input=[message],
+                    extra={"file_data": "data:application/pdf;base64,AAAA"},
+                )
+                stored = store_anonymization_log(session)
+                cleared = store_anonymization_log(session)
+                leftover = pop_anonymization_log()
+        self.assertTrue(stored)
+        self.assertFalse(cleared)
+        self.assertIsNone(leftover)
+        self.assertEqual(session.anonymization_log["enabled"], True)
+        self.assertEqual(session.anonymization_log["organization_id"], organization_id)
+        self.assertEqual(session.anonymization_log["skipped_files"], 1)
+        self.assertEqual(
+            session.anonymization_log["replacements"],
+            [{"kind": "RFC", "value": "GODE561231GR8", "token": "[RFC_1]"}],
+        )
+
+    def test_disabled_organization_records_that_the_text_was_sent_as_written(self):
+        class _Echo:
+            def create(self, **kwargs):
+                return kwargs["input"]
+
+        class _EchoClient:
+            def __init__(self):
+                self.responses = _Echo()
+
+        with patch(
+            "api.privacy.scope.organization_anonymizes_model_inputs",
+            return_value=False,
+        ):
+            with using_privacy_organization("org-1"):
+                responses_create(
+                    _EchoClient(),
+                    input=[{"role": "user", "content": "RFC GODE561231GR8"}],
+                )
+                log = pop_anonymization_log()
+        self.assertEqual(log["enabled"], False)
+        self.assertEqual(log["replacements"], [])
+        self.assertEqual(log["skipped_files"], 0)
+
     def test_tool_schema_property_named_type_does_not_stop_the_call(self):
         gate = Gate()
         payload = {
@@ -161,6 +258,52 @@ class PrivacyGateTests(SimpleTestCase):
         )
         self.assertEqual(masked["tools"][0]["type"], "function")
 
+    def test_word_document_text_is_redacted_before_the_model_sees_it(self):
+        from io import BytesIO
+
+        from docx import Document
+
+        from api.ai_layers.tools.read_attachment import _extract_docx_text_for_model
+        from api.privacy.docx_text import docx_plain_text
+
+        doc = Document()
+        doc.add_paragraph("Factura de Ana")
+        table = doc.add_table(rows=1, cols=1)
+        table.cell(0, 0).text = "RFC GODE561231GR8"
+        doc.sections[0].header.paragraphs[0].text = "ana@example.com"
+        buf = BytesIO()
+        doc.save(buf)
+        raw = buf.getvalue()
+
+        text = docx_plain_text(
+            raw,
+            "upload.bin",
+            "application/octet-stream",
+        )
+        self.assertIn("GODE561231GR8", text)
+        self.assertIn("ana@example.com", text)
+        self.assertEqual(
+            _extract_docx_text_for_model(raw, "factura.docx", "application/octet-stream"),
+            text,
+        )
+        self.assertIsNone(docx_plain_text(b"%PDF-1.4", "acta.pdf", "application/pdf"))
+
+        client = _Client()
+        with patch(
+            "api.privacy.scope.organization_anonymizes_model_inputs",
+            return_value=True,
+        ):
+            with using_privacy_organization("11111111-1111-1111-1111-111111111111"):
+                responses_create(
+                    client,
+                    input=[{"role": "user", "content": f"Documento:\n{text}"}],
+                )
+        sent = client.box["seen"]["input"][0]["content"]
+        self.assertNotIn("GODE561231GR8", sent)
+        self.assertNotIn("ana@example.com", sent)
+        self.assertIn("[RFC_1]", sent)
+        self.assertIn("[EMAIL_1]", sent)
+
     def test_every_outbound_model_call_goes_through_the_gate(self):
         root = Path(__file__).resolve().parents[1]
         offenders = []
@@ -175,3 +318,77 @@ class PrivacyGateTests(SimpleTestCase):
                 if call in text:
                     offenders.append(f"{rel}: {call}")
         self.assertEqual(offenders, [])
+
+
+class AnonymizationMapAccessTests(TestCase):
+    def setUp(self):
+        from api.ai_layers.models import AgentSession, LanguageModel
+        from api.authenticate.models import Organization, Token, UserProfile
+        from api.consumption.models import Currency
+        from api.messaging.models import Conversation, Message
+        from api.providers.models import AIProvider
+
+        Currency.objects.get_or_create(name="Compute Unit", defaults={"one_usd_is": 1000})
+        provider = AIProvider.objects.create(name="Privacy OpenAI")
+        LanguageModel.objects.create(
+            provider=provider,
+            name="Privacy LLM",
+            slug="privacy-test-llm",
+        )
+        self.owner = User.objects.create_user(username="privacy_owner", password="x")
+        self.member = User.objects.create_user(username="privacy_member", password="x")
+        self.outsider = User.objects.create_user(username="privacy_outsider", password="x")
+        self.org = Organization.objects.create(name="Privacy Org", owner=self.owner)
+        member_profile = UserProfile.objects.get(user=self.member)
+        member_profile.organization = self.org
+        member_profile.save(update_fields=["organization"])
+        self.conversation = Conversation.objects.create(
+            user=self.member,
+            organization=self.org,
+        )
+        self.assistant = Message.objects.create(
+            conversation=self.conversation,
+            type="assistant",
+            text="Restored reply",
+        )
+        self.rfc = "GODE561231GR8"
+        AgentSession.objects.create(
+            conversation=self.conversation,
+            assistant_message=self.assistant,
+            anonymization_log={
+                "enabled": True,
+                "replacements": [
+                    {"kind": "RFC", "value": self.rfc, "token": "[RFC_1]"}
+                ],
+                "skipped_files": 1,
+                "organization_id": str(self.org.id),
+            },
+        )
+        self.owner_token = Token.objects.create(user=self.owner)
+        self.member_token = Token.objects.create(user=self.member)
+        self.outsider_token = Token.objects.create(user=self.outsider)
+        self.client = APIClient()
+
+    def _get(self, token):
+        return self.client.get(
+            "/v1/ai_layers/agent-sessions/execution-log/",
+            {"assistant_message_id": self.assistant.id},
+            HTTP_AUTHORIZATION=f"Token {token.key}",
+        )
+
+    def test_owner_sees_the_map_and_a_member_does_not(self):
+        owner_response = self._get(self.owner_token)
+        self.assertEqual(owner_response.status_code, 200, owner_response.content)
+        anonymization = owner_response.json()["sessions"][0]["anonymization"]
+        self.assertEqual(anonymization["enabled"], True)
+        self.assertEqual(anonymization["skipped_files"], 1)
+        self.assertEqual(anonymization["replacements"][0]["value"], self.rfc)
+        self.assertNotIn("organization_id", anonymization)
+
+        member_response = self._get(self.member_token)
+        self.assertEqual(member_response.status_code, 200, member_response.content)
+        self.assertIsNone(member_response.json()["sessions"][0]["anonymization"])
+        self.assertNotIn(self.rfc, member_response.content.decode())
+
+        outsider_response = self._get(self.outsider_token)
+        self.assertEqual(outsider_response.status_code, 403)

@@ -12,9 +12,16 @@ import traceback as tb
 
 from celery import shared_task
 
+from api.privacy.scope import (
+    bind_privacy_scope,
+    set_privacy_organization,
+    store_anonymization_log,
+)
+
 logger = logging.getLogger(__name__)
 
 @shared_task
+@bind_privacy_scope
 def platform_assistant_task(
     conversation_id: str,
     user_inputs: list[dict],
@@ -118,6 +125,8 @@ def platform_assistant_task(
             }
         )
         return {"status": "error", "error": "organization_billing_blocked"}
+
+    set_privacy_organization(organization.id)
 
     try:
         resolved_inputs, message_attachments, attachment_objects = (
@@ -278,7 +287,10 @@ def platform_assistant_task(
 
             session.ended_at = timezone.now()
             session.event_log = agent_event_log
-            session.save(update_fields=["ended_at", "event_log"])
+            cancel_fields = ["ended_at", "event_log"]
+            if store_anonymization_log(session):
+                cancel_fields.append("anonymization_log")
+            session.save(update_fields=cancel_fields)
             emit_finished(
                 {
                     "output": "Generation stopped by user.",
@@ -315,6 +327,7 @@ def platform_assistant_task(
 
         from django.utils import timezone
 
+        store_anonymization_log(session)
         session.outputs = outputs_data
         session.event_log = agent_event_log
         session.iterations = loop_result.iterations
@@ -382,6 +395,9 @@ def platform_assistant_task(
             str(e),
         )
         emit_event("error", {"error": str(e)})
+        recorded = locals().get("session")
+        if recorded is not None and store_anonymization_log(recorded):
+            recorded.save(update_fields=["anonymization_log"])
         emit_finished(
             {
                 "output": "",

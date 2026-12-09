@@ -118,13 +118,21 @@ def generate_conversation_title(conversation_id: str):
 
     title = None
     try:
-        title = create_completion_openai(
-            system,
-            user_message,
-            model=TITLE_MODEL,
-            max_tokens=TITLE_MAX_OUTPUT_TOKENS,
-            temperature=0.0,
-        )
+        from api.messaging.tasks import get_user_organization
+        from api.privacy.scope import using_privacy_organization
+
+        organization_id = c.organization_id
+        if organization_id is None and c.user_id:
+            organization = get_user_organization(c.user)
+            organization_id = organization.id if organization else None
+        with using_privacy_organization(organization_id):
+            title = create_completion_openai(
+                system,
+                user_message,
+                model=TITLE_MODEL,
+                max_tokens=TITLE_MAX_OUTPUT_TOKENS,
+                temperature=0.0,
+            )
     except Exception:
         logger.exception(
             "generate_conversation_title LLM call failed: conversation_id=%s model=%s",

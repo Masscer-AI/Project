@@ -193,10 +193,12 @@ class DocumentView(View):
             )
 
         try:
+            upload_org = resolve_user_organization(request.user)
             file_content, file_name = read_file_content(
                 file,
                 content_type=getattr(file, "content_type", "") or "",
                 fallback_name=(data.get("name") or "").strip() or None,
+                organization_id=upload_org.id if upload_org else None,
             )
         except ValueError as exc:
             logger.warning("Document upload rejected for %s: %s", file.name, exc)
@@ -439,10 +441,12 @@ class DocumentFromAttachmentView(View):
         uploaded = _uploaded_file_from_attachment(att)
         try:
             meta_name = metadata.get("name") if isinstance(metadata.get("name"), str) else ""
+            upload_org = resolve_user_organization(request.user)
             file_content, file_name = read_file_content(
                 uploaded,
                 content_type=att.content_type or "",
                 fallback_name=meta_name.strip() or uploaded.name,
+                organization_id=att.organization_id or (upload_org.id if upload_org else None),
             )
         except ValueError as exc:
             return JsonResponse(

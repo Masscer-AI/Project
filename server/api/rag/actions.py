@@ -99,6 +99,7 @@ def extract_image_text(
     *,
     content_type: str | None = None,
     filename: str = "",
+    organization_id=None,
 ) -> str:
     if not raw:
         raise ValueError("The uploaded file has no extractable text content.")
@@ -106,24 +107,28 @@ def extract_image_text(
     mime = _normalize_image_mime(content_type, filename)
     b64 = base64.b64encode(raw).decode("ascii")
     data_url = f"data:{mime};base64,{b64}"
+    from api.privacy.scope import using_privacy_organization
+
     client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
     try:
-        response = responses_create(client, 
-            model=IMAGE_EXTRACTION_MODEL,
-            instructions=(
-                "You extract searchable text from images for a knowledge base. "
-                "Return only the transcription and visual description."
-            ),
-            input=[
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "input_text", "text": IMAGE_EXTRACTION_PROMPT},
-                        {"type": "input_image", "image_url": data_url},
-                    ],
-                }
-            ],
-        )
+        with using_privacy_organization(organization_id):
+            response = responses_create(
+                client,
+                model=IMAGE_EXTRACTION_MODEL,
+                instructions=(
+                    "You extract searchable text from images for a knowledge base. "
+                    "Return only the transcription and visual description."
+                ),
+                input=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "input_text", "text": IMAGE_EXTRACTION_PROMPT},
+                            {"type": "input_image", "image_url": data_url},
+                        ],
+                    }
+                ],
+            )
     except Exception as exc:
         logger.exception("Failed to extract text from image %s", filename or mime)
         raise ValueError(f"Failed to extract text from image: {exc}") from exc
@@ -264,6 +269,7 @@ def read_file_content(
     file,
     content_type: str | None = None,
     fallback_name: str | None = None,
+    organization_id=None,
 ):
     file_extension = infer_upload_format(
         file,
@@ -308,7 +314,12 @@ def read_file_content(
         raw = file.read()
         file.seek(0)
         mime = _normalize_image_mime(content_type, file_name)
-        text = extract_image_text(raw, content_type=mime, filename=file_name)
+        text = extract_image_text(
+            raw,
+            content_type=mime,
+            filename=file_name,
+            organization_id=organization_id,
+        )
         return text, file_name
     else:
         head = _read_file_head(file, 4)
@@ -346,15 +357,18 @@ You are a Machine Learning an AI expert. You are classifying chunks for a RAG pi
 Everything must be in the same language as the chunk.
 """
 
-    c = Chunk.objects.get(pk=chunk_id)
+    from api.privacy.scope import using_privacy_organization
+
+    c = Chunk.objects.select_related("document").get(pk=chunk_id)
     printer.red(f"Generating chunk brief for {c.pk}")
     printer.blue(c.content)
-    chunkito = create_structured_completion(
-        model="gpt-4o-mini",
-        system_prompt=_system,
-        user_prompt=c.content,
-        response_format=ChunkBriefModel,
-    )
+    with using_privacy_organization(c.document.organization_id):
+        chunkito = create_structured_completion(
+            model="gpt-4o-mini",
+            system_prompt=_system,
+            user_prompt=c.content,
+            response_format=ChunkBriefModel,
+        )
     printer.green(chunkito)
     c.brief = chunkito.brief
     c.tags = chunkito.tags
@@ -370,11 +384,14 @@ You will receive the first {number_of_characters} characters in the document.
 
 The brief must be in the same language as the document.
 """
+    from api.privacy.scope import using_privacy_organization
+
     d = Document.objects.get(pk=document_id)
     first_20000_chars = d.text[:number_of_characters]
-    brief = create_completion_openai(
-        system_prompt=_system, user_message=first_20000_chars
-    )
+    with using_privacy_organization(d.organization_id):
+        brief = create_completion_openai(
+            system_prompt=_system, user_message=first_20000_chars
+        )
     d.brief = brief
     d.save()
 
