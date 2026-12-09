@@ -25,6 +25,10 @@ import { Reactions } from "../Reactions/Reactions";
 import { CompletionDetailModal } from "../Completion/CompletionDetailModal";
 import { CompletionRefsBar } from "../Completion/CompletionRefsBar";
 import { useLocalizedToolName } from "../../utils/localizedToolName";
+import {
+  ExecutionLogPayload,
+  hasExecutionLogPayload,
+} from "./ExecutionLogPayload";
 
 import "./Message.css";
 
@@ -47,7 +51,9 @@ import {
   Popover,
   ThemeIcon,
   UnstyledButton,
+  Collapse,
 } from "@mantine/core";
+import { useDisclosure } from "@mantine/hooks";
 import {
   IconCopy,
   IconCheck,
@@ -57,6 +63,7 @@ import {
   IconFileText,
   IconSearch,
   IconChevronDown,
+  IconChevronRight,
   IconPlayerPlay,
   IconBrain,
   IconTool,
@@ -774,9 +781,34 @@ const useAgentEventLabel = () => {
   };
 };
 
+const AgentEventRow = ({ event }: { event: TAgentTaskEvent }) => {
+  const labelFor = useAgentEventLabel();
+  const meta = AGENT_EVENT_META[event.type] || {
+    icon: IconSparkles,
+    color: "gray",
+  };
+  const Icon = meta.icon;
+  const isError = Boolean(event.error);
+  return (
+    <Group gap="xs" wrap="nowrap" align="center">
+      <ThemeIcon
+        size={20}
+        radius="xl"
+        variant="light"
+        color={isError ? "red" : meta.color}
+      >
+        <Icon size={12} />
+      </ThemeIcon>
+      <Text size="xs" c={isError ? "red" : undefined} style={{ lineHeight: 1.3 }}>
+        {labelFor(event)}
+        {isError ? ` — ${event.error}` : ""}
+      </Text>
+    </Group>
+  );
+};
+
 const AgentEventTimeline = ({ events }: { events: TAgentTaskEvent[] }) => {
   const { t } = useTranslation();
-  const labelFor = useAgentEventLabel();
 
   if (!events || events.length === 0) {
     return (
@@ -788,33 +820,89 @@ const AgentEventTimeline = ({ events }: { events: TAgentTaskEvent[] }) => {
 
   return (
     <Stack gap={6}>
-      {events.map((event, idx) => {
-        const meta = AGENT_EVENT_META[event.type] || {
-          icon: IconSparkles,
-          color: "gray",
-        };
-        const Icon = meta.icon;
-        const isError = Boolean(event.error);
-        return (
-          <Group key={`${event.type}-${idx}-${event.ts ?? ""}`} gap="xs" wrap="nowrap" align="center">
-            <ThemeIcon
-              size={20}
-              radius="xl"
-              variant="light"
-              color={isError ? "red" : meta.color}
-            >
-              <Icon size={12} />
-            </ThemeIcon>
-            <Text size="xs" c={isError ? "red" : undefined} style={{ lineHeight: 1.3 }}>
-              {labelFor(event)}
-              {isError ? ` — ${event.error}` : ""}
-            </Text>
-          </Group>
-        );
-      })}
+      {events.map((event, idx) => (
+        <AgentEventRow key={`${event.type}-${idx}-${event.ts ?? ""}`} event={event} />
+      ))}
     </Stack>
   );
 };
+
+type ExecutionLogRow =
+  | { kind: "event"; key: string; event: TAgentTaskEvent }
+  | {
+      kind: "tool";
+      key: string;
+      start?: TAgentTaskEvent;
+      end?: TAgentTaskEvent;
+      toolCall?: TAgentSessionToolCall;
+    };
+
+const pairExecutionLogRows = (
+  events: TAgentTaskEvent[] | null | undefined,
+  toolCalls: TAgentSessionToolCall[] | null | undefined,
+): ExecutionLogRow[] => {
+  const unused = [...(toolCalls ?? [])];
+  const takeToolCall = (toolName?: string | null) => {
+    if (unused.length === 0) return undefined;
+    if (toolName) {
+      const matchAt = unused.findIndex((call) => call.tool_name === toolName);
+      if (matchAt >= 0) return unused.splice(matchAt, 1)[0];
+    }
+    return unused.shift();
+  };
+
+  const rows: ExecutionLogRow[] = [];
+  const list = events ?? [];
+  for (let i = 0; i < list.length; i++) {
+    const event = list[i];
+    if (event.type !== "tool_call_start" && event.type !== "tool_call_end") {
+      rows.push({
+        kind: "event",
+        key: `event-${i}-${event.type}-${event.ts ?? ""}`,
+        event,
+      });
+      continue;
+    }
+
+    if (event.type === "tool_call_start") {
+      const next = list[i + 1];
+      const paired =
+        next?.type === "tool_call_end" &&
+        (!event.tool_name || !next.tool_name || next.tool_name === event.tool_name);
+      const end = paired ? next : undefined;
+      if (paired) i += 1;
+      const toolName = end?.tool_name || event.tool_name;
+      rows.push({
+        kind: "tool",
+        key: `tool-${i}-${event.ts ?? toolName ?? ""}`,
+        start: event,
+        end,
+        toolCall: takeToolCall(toolName),
+      });
+      continue;
+    }
+
+    rows.push({
+      kind: "tool",
+      key: `tool-end-${i}-${event.ts ?? ""}`,
+      end: event,
+      toolCall: takeToolCall(event.tool_name),
+    });
+  }
+
+  unused.forEach((toolCall, index) => {
+    rows.push({
+      kind: "tool",
+      key: `tool-extra-${toolCall.call_id}-${index}`,
+      toolCall,
+    });
+  });
+
+  return rows;
+};
+
+const formatToolDuration = (duration?: number | null) =>
+  duration != null && Number.isFinite(duration) ? ` (${duration.toFixed(1)}s)` : "";
 
 const LiveAgentSteps = ({
   status,
@@ -860,98 +948,149 @@ const LiveAgentSteps = ({
   );
 };
 
-const formatExecutionLogValue = (value: unknown) => {
-  if (value == null) return "";
-  if (typeof value === "string") return value;
-  try {
-    return JSON.stringify(value, null, 2);
-  } catch (error) {
-    console.error("Error stringifying execution log value:", error);
-    return String(value);
-  }
-};
-
-const hasExecutionLogPayload = (value: unknown): boolean => {
-  if (value == null) return false;
-  if (typeof value === "string") return value.trim().length > 0;
-  if (Array.isArray(value)) return value.length > 0;
-  if (typeof value === "object") return Object.keys(value as object).length > 0;
-  return true;
-};
-
-const ExecutionLogToolCall = ({ toolCall }: { toolCall: TAgentSessionToolCall }) => {
+const ExecutionLogToolStep = ({
+  start,
+  end,
+  toolCall,
+}: {
+  start?: TAgentTaskEvent;
+  end?: TAgentTaskEvent;
+  toolCall?: TAgentSessionToolCall;
+}) => {
   const { t } = useTranslation();
   const localizeTool = useLocalizedToolName();
-  const toolLabel = localizeTool(toolCall.tool_name);
+  const [opened, { toggle }] = useDisclosure(false);
+  const toolSlug = toolCall?.tool_name || end?.tool_name || start?.tool_name;
+  const toolName = localizeTool(toolSlug);
+  const duration = end?.duration ?? start?.duration;
+  const error = toolCall?.error || end?.error || start?.error || null;
+  const finished = Boolean(end) || (!start && Boolean(toolCall));
+  const label = finished
+    ? `${t("agent-tool-completed", { toolName })}${formatToolDuration(duration)}`
+    : t("agent-running-tool", { toolName });
+  const hasInput = hasExecutionLogPayload(toolCall?.arguments);
+  const hasResult = hasExecutionLogPayload(toolCall?.result);
+  const expandable = hasInput || hasResult;
+  const meta = error
+    ? AGENT_EVENT_META.error
+    : finished
+      ? AGENT_EVENT_META.tool_call_end
+      : AGENT_EVENT_META.tool_call_start;
+  const StepIcon = meta.icon;
+
+  const summary = (
+    <Group gap="xs" wrap="nowrap" align="center">
+      <ThemeIcon
+        size={20}
+        radius="xl"
+        variant="light"
+        color={error ? "red" : meta.color}
+      >
+        <StepIcon size={12} />
+      </ThemeIcon>
+      <Text
+        size="xs"
+        c={error ? "red" : undefined}
+        style={{ lineHeight: 1.3, flex: 1, minWidth: 0 }}
+      >
+        {label}
+        {error ? ` — ${error}` : ""}
+      </Text>
+      {expandable && (
+        <IconChevronRight
+          size={14}
+          style={{
+            flexShrink: 0,
+            transform: opened ? "rotate(90deg)" : undefined,
+            transition: "transform 150ms ease",
+          }}
+        />
+      )}
+    </Group>
+  );
+
+  if (!expandable) {
+    return summary;
+  }
+
   return (
-    <div
-      className="rounded-xl px-4 py-3"
-      style={{
-        background: "var(--bg-color)",
-        border: "1px solid var(--hovered-color)",
-      }}
-    >
-      <Group justify="space-between" align="flex-start" wrap="wrap" gap="sm">
-        <div>
-          <Text fw={600} size="sm">
-            #{toolCall.order} {toolLabel}
-          </Text>
-          {toolCall.iteration != null && (
+    <Stack gap={6}>
+      <UnstyledButton
+        onClick={toggle}
+        aria-expanded={opened}
+        style={{ width: "100%", cursor: "pointer" }}
+      >
+        {summary}
+      </UnstyledButton>
+      <Collapse in={opened}>
+        <Stack gap="xs" ml={28}>
+          {toolCall?.iteration != null && (
             <Text size="xs" c="dimmed">
               {t("execution-log-iteration", { iteration: toolCall.iteration })}
             </Text>
           )}
-        </div>
-        {toolCall.error ? (
-          <Badge color="red" variant="light">
-            {t("execution-log-status-error")}
-          </Badge>
-        ) : (
-          <Badge color="gray" variant="light">
-            {t("execution-log-status-completed")}
-          </Badge>
-        )}
-      </Group>
+          {opened && hasInput && (
+            <ExecutionLogPayload
+              label={t("execution-log-input")}
+              kind="input"
+              toolName={toolSlug}
+              value={toolCall?.arguments}
+            />
+          )}
+          {opened && hasResult && (
+            <ExecutionLogPayload
+              label={t("execution-log-result")}
+              kind="result"
+              toolName={toolSlug}
+              value={toolCall?.result}
+            />
+          )}
+        </Stack>
+      </Collapse>
+    </Stack>
+  );
+};
 
-      <Stack gap="xs" mt="sm">
-        {hasExecutionLogPayload(toolCall.arguments) && (
-          <details>
-            <summary style={{ cursor: "pointer", fontWeight: 500 }}>
-              {t("execution-log-input")}
-            </summary>
-            <pre
-              className="whitespace-pre-wrap break-all mt-3 rounded-lg p-3"
-              style={{
-                background: "var(--code-bg-color)",
-                border: "1px solid var(--hovered-color)",
-                fontSize: "0.9rem",
-                lineHeight: 1.55,
-              }}
-            >
-              {formatExecutionLogValue(toolCall.arguments)}
-            </pre>
-          </details>
-        )}
-        {hasExecutionLogPayload(toolCall.result) && (
-          <details>
-            <summary style={{ cursor: "pointer", fontWeight: 500 }}>
-              {t("execution-log-result")}
-            </summary>
-            <pre
-              className="whitespace-pre-wrap break-all mt-3 rounded-lg p-3"
-              style={{
-                background: "var(--code-bg-color)",
-                border: "1px solid var(--hovered-color)",
-                fontSize: "0.9rem",
-                lineHeight: 1.55,
-              }}
-            >
-              {formatExecutionLogValue(toolCall.result)}
-            </pre>
-          </details>
+const ExecutionLogSessionTrace = ({
+  events,
+  toolCalls,
+}: {
+  events: TAgentTaskEvent[] | null | undefined;
+  toolCalls: TAgentSessionToolCall[] | null | undefined;
+}) => {
+  const { t } = useTranslation();
+  const rows = pairExecutionLogRows(events, toolCalls);
+
+  if (rows.length === 0) {
+    return (
+      <Text size="sm" c="dimmed">
+        {t("execution-log-no-tools")}
+      </Text>
+    );
+  }
+
+  return (
+    <details open>
+      <summary style={{ cursor: "pointer", fontWeight: 500 }}>
+        <Text span size="sm">
+          {t("agent-steps")} ({rows.length})
+        </Text>
+      </summary>
+      <Stack gap={6} mt="sm">
+        {rows.map((row) =>
+          row.kind === "event" ? (
+            <AgentEventRow key={row.key} event={row.event} />
+          ) : (
+            <ExecutionLogToolStep
+              key={row.key}
+              start={row.start}
+              end={row.end}
+              toolCall={row.toolCall}
+            />
+          ),
         )}
       </Stack>
-    </div>
+    </details>
   );
 };
 
@@ -1107,33 +1246,10 @@ const ExecutionLogModal = ({
                         <ExecutionLogAnonymization log={session.anonymization} />
                       )}
 
-                      {session.event_log && session.event_log.length > 0 && (
-                        <details>
-                          <summary style={{ cursor: "pointer", fontWeight: 500 }}>
-                            <Text span size="sm">
-                              {t("agent-steps")} ({session.event_log.length})
-                            </Text>
-                          </summary>
-                          <div style={{ marginTop: 12 }}>
-                            <AgentEventTimeline events={session.event_log} />
-                          </div>
-                        </details>
-                      )}
-
-                      {session.tool_calls.length === 0 ? (
-                        <Text size="sm" c="dimmed">
-                          {t("execution-log-no-tools")}
-                        </Text>
-                      ) : (
-                        <Stack gap="sm">
-                          {session.tool_calls.map((toolCall) => (
-                            <ExecutionLogToolCall
-                              key={`${session.session_id}-${toolCall.call_id}-${toolCall.order}`}
-                              toolCall={toolCall}
-                            />
-                          ))}
-                        </Stack>
-                      )}
+                      <ExecutionLogSessionTrace
+                        events={session.event_log}
+                        toolCalls={session.tool_calls}
+                      />
                     </Stack>
                   </div>
                 );

@@ -32,6 +32,11 @@
   width: 100%;
 }
 
+.execution-log-markdown.markdown-renderer {
+  font-size: 0.875rem;
+  gap: 8px;
+}
+
 .message .markdown-renderer.message-text {
   padding: 10px 15px;
   max-width: 100%;  
