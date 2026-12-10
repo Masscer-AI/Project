@@ -15,6 +15,32 @@ def _message_attachment_expires_default():
     return timezone.now() + timezone.timedelta(days=30)
 
 
+def _status_after_new_message(conversation) -> str | None:
+    if conversation.status not in ("active", "inactive"):
+        return None
+    if not conversation.ws_number_id or not conversation.whatsapp_user_number:
+        return "active"
+    others = Conversation.objects.filter(
+        ws_number_id=conversation.ws_number_id,
+        whatsapp_user_number=conversation.whatsapp_user_number,
+        status="active",
+    ).exclude(pk=conversation.pk)
+    if not others.exists():
+        return "active"
+    if conversation.status == "inactive":
+        return None
+    newer_exists = others.filter(created_at__gt=conversation.created_at).exists()
+    if not newer_exists:
+        newer_exists = others.filter(
+            created_at=conversation.created_at,
+            pk__gt=conversation.pk,
+        ).exists()
+    if newer_exists:
+        return "inactive"
+    others.update(status="inactive")
+    return "active"
+
+
 def attachment_display_name(att, fallback: str = "file") -> str:
     metadata = getattr(att, "metadata", None)
     if isinstance(metadata, dict):
@@ -411,9 +437,12 @@ class Message(models.Model):
         if is_create and self.conversation_id:
             conv = self.conversation
             conv.last_message_at = self.created_at
-            if conv.status in ("active", "inactive"):
-                conv.status = "active"
-            conv.save(update_fields=["last_message_at", "status", "updated_at"])
+            update_fields = ["last_message_at", "updated_at"]
+            next_status = _status_after_new_message(conv)
+            if next_status is not None:
+                conv.status = next_status
+                update_fields.append("status")
+            conv.save(update_fields=update_fields)
 
 class SharedConversation(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

@@ -944,3 +944,78 @@ class GalleryViewTests(TestCase):
             **self.auth,
         )
         self.assertEqual(response.status_code, 403)
+
+
+class WhatsAppActiveThreadMessageTests(TestCase):
+    def setUp(self):
+        from api.consumption.models import Currency
+        from api.whatsapp.models import WSNumber
+
+        Currency.objects.get_or_create(name="Compute Unit", defaults={"one_usd_is": 1000})
+        provider = AIProvider.objects.create(name="OpenAI-wa-msg")
+        llm = LanguageModel.objects.create(
+            provider=provider,
+            slug="gpt-wa-msg",
+            name="GPT WA",
+        )
+        self.user = User.objects.create_user(username="wa-msg", password="x")
+        self.org = Organization.objects.create(name="WA Msg Org", owner=self.user)
+        self.agent = Agent.objects.create(
+            name="WA Msg Agent",
+            salute="hi",
+            act_as="help",
+            user=self.user,
+            llm=llm,
+            model_slug=llm.slug,
+            model_provider="openai",
+        )
+        self.ws_number = WSNumber.objects.create(
+            organization=self.org,
+            agent=self.agent,
+            number="5215557770000",
+            platform_id="wa-msg",
+        )
+
+    def test_message_does_not_reactivate_replaced_thread(self):
+        closed = Conversation.objects.create(
+            user=None,
+            organization=self.org,
+            ws_number=self.ws_number,
+            whatsapp_user_number="5215550003333",
+            status="inactive",
+        )
+        live = Conversation.objects.create(
+            user=None,
+            organization=self.org,
+            ws_number=self.ws_number,
+            whatsapp_user_number="5215550003333",
+            status="active",
+        )
+        Message.objects.create(conversation=closed, type="assistant", text="still here")
+        closed.refresh_from_db()
+        live.refresh_from_db()
+        self.assertEqual(closed.status, "inactive")
+        self.assertEqual(live.status, "active")
+        self.assertIsNotNone(closed.last_message_at)
+
+    def test_message_reopens_idle_whatsapp_thread(self):
+        idle = Conversation.objects.create(
+            user=None,
+            organization=self.org,
+            ws_number=self.ws_number,
+            whatsapp_user_number="5215550004444",
+            status="inactive",
+        )
+        Message.objects.create(conversation=idle, type="user", text="back")
+        idle.refresh_from_db()
+        self.assertEqual(idle.status, "active")
+
+    def test_message_reopens_non_whatsapp_thread(self):
+        idle = Conversation.objects.create(
+            user=self.user,
+            organization=self.org,
+            status="inactive",
+        )
+        Message.objects.create(conversation=idle, type="user", text="back")
+        idle.refresh_from_db()
+        self.assertEqual(idle.status, "active")

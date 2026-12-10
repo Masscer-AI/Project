@@ -889,8 +889,6 @@
   "ff-conversations-dashboard-desc": "Acceder al panel de conversaciones para ver y analizar todas las conversaciones de la organizacion.",
   "ff-edit-organization-agent": "Editar agente de la organizacion",
   "ff-edit-organization-agent-desc": "Editar la configuracion de agentes pertenecientes a la organizacion.",
-  "ff-conversation-analysis": "Analisis de conversaciones",
-  "ff-conversation-analysis-desc": "Habilita el analisis automatico de conversaciones por IA (solo a nivel de organizacion).",
   "ff-chat-widgets-management": "Gestion de widgets de chat",
   "ff-chat-widgets-management-desc": "Crear y gestionar widgets de chat embebibles para agentes.",
   "ff-whatsapp-numbers-management": "Numeros de WhatsApp",

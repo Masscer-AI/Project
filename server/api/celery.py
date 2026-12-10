@@ -31,10 +31,6 @@ import api.ai_layers.platform_assistant_task  # noqa: F401
 import api.ai_layers.compliance_assistant_task  # noqa: F401
 
 app.conf.beat_schedule = {
-    'check-pending-conversations': {
-        'task': 'api.messaging.tasks.check_pending_conversations',
-        'schedule': 180.0,
-    },
     'run-due-scheduled-conversation-tasks': {
         'task': 'api.messaging.tasks.run_due_scheduled_conversation_tasks',
         'schedule': 60.0,

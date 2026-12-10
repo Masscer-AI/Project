@@ -533,6 +533,76 @@ class ScheduleFirePathTests(TestCase):
         self.assertGreater(task.next_run_at, timezone.now())
         mock_enqueue.assert_called_once()
 
+    @patch("api.ai_layers.tasks.conversation_agent_task")
+    def test_fire_moves_to_active_whatsapp_thread(self, mock_agent):
+        from api.whatsapp.models import WSNumber
+
+        mock_agent.return_value = {"status": "completed", "user_message_id": 11}
+        ws_number = WSNumber.objects.create(
+            organization=self.org,
+            agent=self.agent,
+            number="5215551234567",
+            platform_id="sched-wa",
+        )
+        closed = Conversation.objects.create(
+            user=None,
+            organization=self.org,
+            ws_number=ws_number,
+            whatsapp_user_number="5215550001111",
+            status="inactive",
+        )
+        live = Conversation.objects.create(
+            user=None,
+            organization=self.org,
+            ws_number=ws_number,
+            whatsapp_user_number="5215550001111",
+            status="active",
+        )
+        task = self._make_pending(conversation=closed)
+        from api.messaging.tasks import run_scheduled_conversation_task
+
+        result = run_scheduled_conversation_task(str(task.id))
+        self.assertEqual(result["status"], ScheduledConversationTask.Status.DONE)
+        self.assertEqual(
+            mock_agent.call_args.kwargs["conversation_id"],
+            str(live.id),
+        )
+        task.refresh_from_db()
+        closed.refresh_from_db()
+        self.assertEqual(task.conversation_id, live.id)
+        self.assertEqual(closed.status, "inactive")
+
+    @patch("api.ai_layers.tasks.conversation_agent_task")
+    def test_fire_keeps_idle_whatsapp_thread(self, mock_agent):
+        from api.whatsapp.models import WSNumber
+
+        mock_agent.return_value = {"status": "completed", "user_message_id": 12}
+        ws_number = WSNumber.objects.create(
+            organization=self.org,
+            agent=self.agent,
+            number="5215551234599",
+            platform_id="sched-wa-idle",
+        )
+        idle = Conversation.objects.create(
+            user=None,
+            organization=self.org,
+            ws_number=ws_number,
+            whatsapp_user_number="5215550002222",
+            status="inactive",
+        )
+        task = self._make_pending(conversation=idle)
+        from api.messaging.tasks import run_scheduled_conversation_task
+
+        run_scheduled_conversation_task(str(task.id))
+        self.assertEqual(
+            mock_agent.call_args.kwargs["conversation_id"],
+            str(idle.id),
+        )
+        task.refresh_from_db()
+        idle.refresh_from_db()
+        self.assertEqual(task.conversation_id, idle.id)
+        self.assertEqual(idle.status, "inactive")
+
 class ScheduledCapabilityOverrideTests(TestCase):
     def setUp(self):
         self.llm = _seed_llm_and_currency()

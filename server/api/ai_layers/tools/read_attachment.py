@@ -1,14 +1,18 @@
 """
 Tool for reading message attachments by ID and answering questions about them.
 
-Supports images (via vision), Word as extracted text, and other documents via input_file.
-Uses OpenAI to analyze the content and answer the provided question.
+Supports images, Word text, other documents, audio transcripts, and video
+transcripts with one frame about every two seconds.
 """
 
 from __future__ import annotations
 
 import base64
 import logging
+import os
+import shutil
+import tempfile
+from io import BytesIO
 from typing import TYPE_CHECKING
 
 from openai import OpenAI
@@ -22,6 +26,378 @@ if TYPE_CHECKING:
     pass
 
 logger = logging.getLogger(__name__)
+
+_AUDIO_EXTENSIONS = frozenset({
+    "mp3",
+    "wav",
+    "ogg",
+    "oga",
+    "m4a",
+    "aac",
+    "flac",
+    "opus",
+    "wma",
+    "mpga",
+})
+_VIDEO_EXTENSIONS = frozenset({
+    "mp4",
+    "m4v",
+    "mov",
+    "webm",
+    "mkv",
+    "avi",
+    "mpeg",
+    "mpg",
+})
+_MEDIA_EXTENSIONS = _AUDIO_EXTENSIONS | _VIDEO_EXTENSIONS
+_FRAME_INTERVAL_SECONDS = 2.0
+_MAX_VIDEO_FRAMES = 30
+_WHISPER_MAX_BYTES = 25 * 1024 * 1024
+
+
+def _file_extension(filename: str) -> str:
+    name = (filename or "").rsplit("/", 1)[-1]
+    if "." not in name:
+        return ""
+    return name.rsplit(".", 1)[-1].lower()[:32]
+
+
+def _model_can_read_file(mime: str, filename: str) -> bool:
+    mime_l = (mime or "").split(";")[0].strip().lower()
+    if mime_l.startswith("video/") or mime_l.startswith("audio/"):
+        return False
+    return _file_extension(filename) not in _MEDIA_EXTENSIONS
+
+
+def _is_unsupported_file_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    return "unsupported mime type" in text or "invalid file data" in text
+
+
+def _unsupported_file_result(filename: str, mime: str) -> ReadAttachmentResult:
+    extension = _file_extension(filename) or "none"
+    return ReadAttachmentResult(
+        answer=(
+            f"This file cannot be read. Name: {filename}. "
+            f"Extension: {extension}. Format: {mime}. "
+            "Video and audio files are not supported."
+        ),
+        message="Unsupported file type",
+    )
+
+
+def _mime_value(mime: str) -> str:
+    return (mime or "").split(";")[0].strip().lower()
+
+
+def _is_audio(mime: str, filename: str) -> bool:
+    mime_l = _mime_value(mime)
+    if mime_l.startswith("audio/"):
+        return True
+    if mime_l.startswith("video/") or mime_l.startswith("image/"):
+        return False
+    return _file_extension(filename) in _AUDIO_EXTENSIONS
+
+
+def _is_video(mime: str, filename: str) -> bool:
+    mime_l = _mime_value(mime)
+    if mime_l.startswith("video/"):
+        return True
+    if mime_l.startswith("audio/") or mime_l.startswith("image/"):
+        return False
+    return _file_extension(filename) in _VIDEO_EXTENSIONS
+
+
+def _log_attachment_file(level: int, message: str, att, filename: str, mime: str, size_bytes: int, error: str = "") -> None:
+    logger.log(
+        level,
+        "%s attachment_id=%s filename=%s extension=%s content_type=%s sent_mime=%s size_bytes=%s error=%s",
+        message,
+        att.id,
+        filename,
+        _file_extension(filename) or "-",
+        getattr(att, "content_type", None) or "-",
+        mime or "-",
+        size_bytes,
+        (error or "-")[:500],
+    )
+
+
+def _spill_attachment(att, filename: str) -> str:
+    if not att.file:
+        raise ValueError(f"File content not available for attachment {att.id}")
+    suffix = "." + (_file_extension(filename) or "bin")
+    fd, path = tempfile.mkstemp(suffix=suffix)
+    os.close(fd)
+    try:
+        with att.file.open("rb") as src, open(path, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+    except Exception:
+        if os.path.exists(path):
+            os.remove(path)
+        raise
+    return path
+
+
+def _write_wav(path: str, *, video: bool) -> str:
+    wav_path = f"{path}.wav"
+    if video:
+        from moviepy import VideoFileClip
+
+        clip = VideoFileClip(path)
+        try:
+            if clip.audio is None:
+                raise ValueError("Video has no audio track")
+            clip.audio.write_audiofile(wav_path, logger=None)
+        finally:
+            clip.close()
+    else:
+        from moviepy import AudioFileClip
+
+        clip = AudioFileClip(path)
+        try:
+            clip.write_audiofile(wav_path, logger=None)
+        finally:
+            clip.close()
+    return wav_path
+
+
+def _transcribe_file(path: str, *, video: bool) -> str:
+    from api.utils.transcription import SUPPORTED_AUDIO_FORMATS, transcription_service
+
+    size = os.path.getsize(path)
+    if size > _WHISPER_MAX_BYTES:
+        raise ValueError(f"File is {size} bytes, over the 25MB transcription limit")
+    wav_path = None
+    try:
+        target = path
+        if _file_extension(path) not in SUPPORTED_AUDIO_FORMATS:
+            wav_path = _write_wav(path, video=video)
+            target = wav_path
+            if os.path.getsize(target) > _WHISPER_MAX_BYTES:
+                raise ValueError("Extracted audio is over the 25MB transcription limit")
+        text = transcription_service.transcribe_to_text(target, delete_after=False)
+        return (text or "").strip()
+    finally:
+        if wav_path and os.path.exists(wav_path):
+            os.remove(wav_path)
+
+
+def _sample_times(duration: float) -> tuple[list[float], float]:
+    if duration <= 0:
+        return [0.0], _FRAME_INTERVAL_SECONDS
+    interval = _FRAME_INTERVAL_SECONDS
+    times = []
+    cursor = 0.0
+    while cursor < duration and len(times) < _MAX_VIDEO_FRAMES:
+        times.append(cursor)
+        cursor += interval
+    if times and times[-1] + interval < duration - 0.05 and len(times) == _MAX_VIDEO_FRAMES:
+        interval = duration / _MAX_VIDEO_FRAMES
+        last = max(duration - 0.05, 0)
+        times = [min(index * interval, last) for index in range(_MAX_VIDEO_FRAMES)]
+    return times or [0.0], interval
+
+
+def _video_frames(path: str) -> tuple[list[tuple[float, bytes]], float]:
+    from moviepy import VideoFileClip
+    from PIL import Image
+
+    clip = VideoFileClip(path)
+    try:
+        duration = float(clip.duration or 0)
+        times, interval = _sample_times(duration)
+        frames: list[tuple[float, bytes]] = []
+        for timestamp in times:
+            sample_at = min(timestamp, max(duration - 0.05, 0)) if duration else 0
+            try:
+                array = clip.get_frame(sample_at)
+            except Exception:
+                logger.warning(
+                    "read_attachment skipped a video frame at %.2fs path=%s",
+                    timestamp,
+                    os.path.basename(path),
+                )
+                continue
+            image = Image.fromarray(array).convert("RGB")
+            image.thumbnail((768, 768))
+            buffer = BytesIO()
+            image.save(buffer, format="JPEG", quality=75)
+            frames.append((timestamp, buffer.getvalue()))
+        return frames, interval
+    finally:
+        clip.close()
+
+
+def _ask(content: list, instructions: str) -> str:
+    client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
+    response = responses_create(
+        client,
+        model="gpt-4o",
+        instructions=instructions,
+        input=[{"role": "user", "content": content}],
+    )
+    return _extract_output_text(response) or "Could not extract a response from the model."
+
+
+def _process_audio(att, question: str) -> ReadAttachmentResult:
+    filename = attachment_display_name(att, f"file_{att.id}")
+    mime = att.content_type or "application/octet-stream"
+    path = _spill_attachment(att, filename)
+    try:
+        size = os.path.getsize(path)
+        try:
+            transcript = _transcribe_file(path, video=False)
+        except Exception as exc:
+            _log_attachment_file(
+                logging.ERROR,
+                "read_attachment audio transcription failed",
+                att,
+                filename,
+                mime,
+                size,
+                error=str(exc),
+            )
+            raise ValueError(f"Failed to transcribe audio: {exc}") from exc
+        logger.info(
+            "read_attachment transcribed audio attachment_id=%s filename=%s extension=%s content_type=%s size_bytes=%s transcript_chars=%s",
+            att.id,
+            filename,
+            _file_extension(filename) or "-",
+            mime,
+            size,
+            len(transcript),
+        )
+        if not transcript:
+            return ReadAttachmentResult(
+                answer=f"No speech was detected in {filename}.",
+                message="No speech detected",
+            )
+        try:
+            answer = _ask(
+                [{
+                    "type": "input_text",
+                    "text": (
+                        f"{question}\n\n<TRANSCRIPT filename=\"{filename}\">\n"
+                        f"{transcript[:120000]}\n</TRANSCRIPT>"
+                    ),
+                }],
+                "Answer the user's question using the audio transcript. If the transcript does not contain the answer, say so.",
+            )
+        except Exception as exc:
+            _log_attachment_file(
+                logging.ERROR,
+                "read_attachment audio analysis failed",
+                att,
+                filename,
+                mime,
+                size,
+                error=str(exc),
+            )
+            raise ValueError(f"Failed to analyze audio: {exc}") from exc
+        return ReadAttachmentResult(answer=answer, message=f"Transcribed and analyzed {filename}")
+    finally:
+        if os.path.exists(path):
+            os.remove(path)
+
+
+def _process_video(att, question: str) -> ReadAttachmentResult:
+    filename = attachment_display_name(att, f"file_{att.id}")
+    mime = att.content_type or "application/octet-stream"
+    path = _spill_attachment(att, filename)
+    try:
+        size = os.path.getsize(path)
+        transcript = ""
+        transcript_error = ""
+        try:
+            transcript = _transcribe_file(path, video=True)
+        except Exception as exc:
+            transcript_error = str(exc)
+            _log_attachment_file(
+                logging.WARNING,
+                "read_attachment video transcription failed",
+                att,
+                filename,
+                mime,
+                size,
+                error=transcript_error,
+            )
+        frames: list[tuple[float, bytes]] = []
+        interval = _FRAME_INTERVAL_SECONDS
+        frame_error = ""
+        try:
+            frames, interval = _video_frames(path)
+        except Exception as exc:
+            frame_error = str(exc)
+            _log_attachment_file(
+                logging.WARNING,
+                "read_attachment video frames failed",
+                att,
+                filename,
+                mime,
+                size,
+                error=frame_error,
+            )
+        logger.info(
+            "read_attachment prepared video attachment_id=%s filename=%s extension=%s content_type=%s size_bytes=%s transcript_chars=%s frames=%s frame_interval_seconds=%s",
+            att.id,
+            filename,
+            _file_extension(filename) or "-",
+            mime,
+            size,
+            len(transcript),
+            len(frames),
+            round(interval, 2),
+        )
+        if not transcript and not frames:
+            raise ValueError(
+                f"Failed to read video {filename}. transcription={transcript_error or '-'}; frames={frame_error or '-'}"
+            )
+        notes = []
+        if transcript_error:
+            notes.append(f"Transcript unavailable: {transcript_error}")
+        if frame_error:
+            notes.append(f"Frames unavailable: {frame_error}")
+        note = "\n".join(notes)
+        text = (
+            f"{question}\n\n"
+            f"<TRANSCRIPT filename=\"{filename}\">\n{transcript[:120000] or '(no speech detected)'}\n</TRANSCRIPT>\n\n"
+            f"Frames are JPEGs in time order, about one every {interval:.1f} seconds."
+        )
+        if note:
+            text = f"{text}\n\n{note}"
+        content: list = [{"type": "input_text", "text": text}]
+        for timestamp, jpeg in frames:
+            encoded = base64.b64encode(jpeg).decode("ascii")
+            content.append({
+                "type": "input_text",
+                "text": f"Frame at {timestamp:.1f} seconds.",
+            })
+            content.append({
+                "type": "input_image",
+                "image_url": f"data:image/jpeg;base64,{encoded}",
+            })
+        try:
+            answer = _ask(
+                content,
+                "Answer the user's question using the video transcript and the frames. Frames are in time order. If the answer is not in the transcript or the frames, say so.",
+            )
+        except Exception as exc:
+            _log_attachment_file(
+                logging.ERROR,
+                "read_attachment video analysis failed",
+                att,
+                filename,
+                mime,
+                size,
+                error=str(exc),
+            )
+            raise ValueError(f"Failed to analyze video: {exc}") from exc
+        return ReadAttachmentResult(answer=answer, message=f"Transcribed and analyzed {filename}")
+    finally:
+        if os.path.exists(path):
+            os.remove(path)
+
 
 class ReadAttachmentParams(BaseModel):
     """Parameters for the read_attachment tool."""
@@ -88,8 +464,15 @@ def _read_attachment_impl(
     if kind == "website":
         return _process_website(att, question)
 
-    is_image = bool(att.content_type and att.content_type.startswith("image/"))
-    return _process_image(att, question) if is_image else _process_document(att, question)
+    filename = attachment_display_name(att, f"file_{att.id}")
+    mime = att.content_type or ""
+    if _is_audio(mime, filename):
+        return _process_audio(att, question)
+    if _is_video(mime, filename):
+        return _process_video(att, question)
+    if mime.startswith("image/"):
+        return _process_image(att, question)
+    return _process_document(att, question)
 
 def _process_image(att, question: str) -> ReadAttachmentResult:
     """Process image via vision API."""
@@ -187,6 +570,16 @@ def _process_document(att, question: str) -> ReadAttachmentResult:
             }
         ]
     else:
+        if not _model_can_read_file(mime, filename):
+            _log_attachment_file(
+                logging.WARNING,
+                "read_attachment skipped unsupported file",
+                att,
+                filename,
+                mime,
+                len(raw),
+            )
+            return _unsupported_file_result(filename, mime)
         b64 = base64.b64encode(raw).decode("ascii")
         content = [
             {"type": "input_text", "text": question},
@@ -211,7 +604,26 @@ def _process_document(att, question: str) -> ReadAttachmentResult:
             message=f"Successfully analyzed {filename}",
         )
     except Exception as e:
-        logger.exception("Error analyzing document %s", att.id)
+        if _is_unsupported_file_error(e):
+            _log_attachment_file(
+                logging.WARNING,
+                "read_attachment model rejected file",
+                att,
+                filename,
+                mime,
+                len(raw),
+                error=str(e),
+            )
+            return _unsupported_file_result(filename, mime)
+        logger.exception(
+            "read_attachment failed to analyze document attachment_id=%s filename=%s extension=%s content_type=%s sent_mime=%s size_bytes=%s",
+            att.id,
+            filename,
+            _file_extension(filename) or "-",
+            getattr(att, "content_type", None) or "-",
+            mime or "-",
+            len(raw),
+        )
         raise ValueError(f"Failed to analyze document: {str(e)}")
 
 

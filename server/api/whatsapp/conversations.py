@@ -107,6 +107,28 @@ def create_whatsapp_conversation(ws_number, user_phone: str) -> Conversation:
     )
 
 
+def resolve_scheduled_whatsapp_conversation(conversation: Conversation) -> Conversation:
+    if conversation.status == "deleted":
+        return conversation
+    if not conversation.ws_number_id or not (conversation.whatsapp_user_number or "").strip():
+        return conversation
+    phone = _digits_only(conversation.whatsapp_user_number)
+    actives = list(
+        Conversation.objects.filter(
+            ws_number_id=conversation.ws_number_id,
+            whatsapp_user_number=phone,
+            status="active",
+        ).order_by("-created_at", "-id")
+    )
+    if not actives:
+        return conversation
+    keeper = actives[0]
+    extra_ids = [row.id for row in actives if row.id != keeper.id]
+    if extra_ids:
+        Conversation.objects.filter(id__in=extra_ids).update(status="inactive")
+    return keeper
+
+
 def get_or_create_whatsapp_conversation(ws_number, user_phone: str) -> Conversation:
     """
     One **active** messaging.Conversation per (WSNumber, visitor WhatsApp phone).

@@ -3,7 +3,6 @@ import logging
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
-from api.authenticate.services import FeatureFlagService
 from api.consumption.tasks import async_register_llm_interaction
 from api.messaging.tasks import get_user_organization
 from api.utils.color_printer import printer
@@ -66,21 +65,6 @@ def message_post_save(sender, instance, **kwargs):
                     model_slug,
                     organization_id,
                 )
-        
-        conversation = instance.conversation
-        if conversation.user:
-            organization = get_user_organization(conversation.user)
-            if organization:
-                enabled, _ = FeatureFlagService.is_feature_enabled(
-                    "conversation-analysis", organization=organization, user=conversation.user
-                )
-            else:
-                enabled = False
-            if enabled:
-                if not conversation.pending_analysis:
-                    conversation.pending_analysis = True
-                    conversation.save(update_fields=['pending_analysis'])
-                    printer.info(f"Conversation {conversation.id} marked for analysis")
 
     except Exception as e:
         printer.error(f"Error in post_save message signal: {str(e)}")

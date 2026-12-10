@@ -248,8 +248,8 @@ class HasAlertsFilter(admin.SimpleListFilter):
         return queryset
 
 class ConversationAdmin(admin.ModelAdmin):
-    list_display = ("id", "user", "title", "pending_analysis", "has_alerts_display", "created_at", "updated_at")
-    list_filter = ("user", "pending_analysis", HasAlertsFilter, "created_at", "updated_at")
+    list_display = ("id", "user", "title", "has_alerts_display", "created_at", "updated_at")
+    list_filter = ("user", HasAlertsFilter, "created_at", "updated_at")
     search_fields = ("title", "user__username")
     ordering = ("-created_at",)
     inlines = [MessageInline]

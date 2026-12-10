@@ -2182,7 +2182,6 @@ class ConversationAlertRuleView(View):
         serializer = ConversationAlertRuleSerializer(data=alert_rule_payload)
         if serializer.is_valid():
             serializer.save(organization=organization, created_by=user)
-            FeatureFlagService.ensure_feature_enabled("conversation-analysis", organization)
             return JsonResponse(serializer.data, status=201)
         else:
             return JsonResponse(
@@ -2342,7 +2341,6 @@ class TagView(View):
         serializer = TagSerializer(data=tag_payload)
         if serializer.is_valid():
             serializer.save(organization=organization)
-            FeatureFlagService.ensure_feature_enabled("conversation-analysis", organization)
             return JsonResponse(serializer.data, status=201)
         else:
             return JsonResponse(

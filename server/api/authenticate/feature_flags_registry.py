@@ -14,7 +14,6 @@ KNOWN_FEATURE_FLAGS = {
     "tags-management": {"organization_only": False},
     "conversations-dashboard": {"organization_only": False},
     "edit-organization-agent": {"organization_only": False},
-    "conversation-analysis": {"organization_only": True},
     "chat-widgets-management": {"organization_only": False},
     "whatsapp-numbers-management": {"organization_only": False},
     "train-agents": {"organization_only": False},
