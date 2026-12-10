@@ -429,6 +429,13 @@ def regenerate_pld_packet(expedient_id: str):
 
 
 @shared_task
+def process_pld_cfdi_batch(batch_id: str):
+    from api.compliance.cfdi.import_batch import import_cfdi_batch
+
+    import_cfdi_batch(batch_id)
+
+
+@shared_task
 def ingest_watchlists(force: bool = False):
     from api.compliance.watchlists.ingest import ingest_all_watchlists
 

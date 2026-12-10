@@ -1,5 +1,10 @@
 from django.urls import path
 
+from api.compliance.cfdi.views import (
+    MyPLDCfdiBatchView,
+    PLDEntityCfdiBatchView,
+    PLDEntityCfdiOperationsView,
+)
 from api.compliance.views import (
     MyPLDExpedientDetailView,
     MyPLDExpedientDocumentDetailView,
@@ -40,6 +45,16 @@ urlpatterns = [
         "entities/<uuid:entity_id>/invite/",
         PLDEntityInviteView.as_view(),
         name="pld_entity_invite",
+    ),
+    path(
+        "entities/<uuid:entity_id>/cfdi-operations/",
+        PLDEntityCfdiOperationsView.as_view(),
+        name="pld_entity_cfdi_operations",
+    ),
+    path(
+        "entities/<uuid:entity_id>/cfdi-batches/",
+        PLDEntityCfdiBatchView.as_view(),
+        name="pld_entity_cfdi_batches",
     ),
     path(
         "entities/<uuid:entity_id>/documents/<uuid:document_id>/",
@@ -123,6 +138,11 @@ urlpatterns = [
         "my-expedients/<uuid:entity_id>/documents/",
         MyPLDExpedientDocumentView.as_view(),
         name="my_pld_expedient_documents",
+    ),
+    path(
+        "my-expedients/<uuid:entity_id>/cfdi-batches/",
+        MyPLDCfdiBatchView.as_view(),
+        name="my_pld_cfdi_batches",
     ),
     path(
         "my-expedients/<uuid:entity_id>/documents/<uuid:document_id>/",

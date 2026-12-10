@@ -384,6 +384,8 @@ def _entity_payload(entity: PLDEntity) -> dict:
         "email": entity.email or "",
         "rfc": _entity_rfc(entity),
         "ppe_screening_enabled": bool(entity.ppe_screening_enabled),
+        "operations_requested": bool(entity.operations_requested),
+        "operations_skipped": bool(entity.operations_skipped),
         "matrix_profile": (
             {"id": str(entity.matrix_profile.id), "name": entity.matrix_profile.name}
             if entity.matrix_profile
@@ -633,14 +635,41 @@ class PLDEntityDetailView(View):
         payload, err = _parse_json_body(request)
         if err:
             return err
-        matrix_profile, err = _matrix_profile_choice(org, payload.get("matrix_profile_id"))
-        if err:
-            return err
-        exp = entity.current_expedient()
-        if exp and exp.status in PLD_CLOSED_STATUSES:
-            return JsonResponse({"error": "expedient-closed"}, status=409)
-        entity.matrix_profile = matrix_profile
-        entity.save(update_fields=["matrix_profile", "updated_at"])
+        from api.compliance.cfdi.views import assign_entity_rfc, assign_organization_rfc
+
+        update_fields = ["updated_at"]
+        if "operations_requested" in payload:
+            entity.operations_requested = payload.get("operations_requested") is True
+            update_fields.append("operations_requested")
+        if "rfc" in payload:
+            previous_metadata = entity.metadata
+            err = assign_entity_rfc(entity, str(payload.get("rfc") or ""))
+            if err:
+                return err
+            if entity.metadata is not previous_metadata:
+                update_fields.append("metadata")
+        if "organization_rfc" in payload:
+            err = assign_organization_rfc(
+                org, request.user, str(payload.get("organization_rfc") or "")
+            )
+            if err:
+                return err
+        if "matrix_profile_id" in payload:
+            matrix_profile, err = _matrix_profile_choice(
+                org, payload.get("matrix_profile_id")
+            )
+            if err:
+                return err
+            exp = entity.current_expedient()
+            if exp and exp.status in PLD_CLOSED_STATUSES:
+                return JsonResponse({"error": "expedient-closed"}, status=409)
+            entity.matrix_profile = matrix_profile
+            update_fields.append("matrix_profile")
+        if len(update_fields) > 1:
+            entity.save(update_fields=update_fields)
+        entity = PLDEntity.objects.prefetch_related("expedients", "invites").get(
+            pk=entity.pk
+        )
         return JsonResponse(_entity_payload(entity), status=200)
 
     def delete(self, request, entity_id, *args, **kwargs):
@@ -1028,6 +1057,12 @@ class MyPLDExpedientDetailView(View):
         payload, err = _parse_json_body(request)
         if err:
             return err
+        if payload.get("action") == "skip_operations":
+            if entity.relationship is None or not entity.operations_requested:
+                return JsonResponse({"error": "operations-not-requested"}, status=403)
+            entity.operations_skipped = True
+            entity.save(update_fields=["operations_skipped", "updated_at"])
+            return JsonResponse(_reload_my_expedient_row(entity.pk), status=200)
         if payload.get("action") == "reset_expedient":
             exp = entity.current_expedient()
             if not exp:
@@ -1420,6 +1455,7 @@ def _invitee_vulnerable_catalog() -> list[dict]:
 
 
 def _my_expedient_row(entity: PLDEntity) -> dict:
+    from api.compliance.cfdi.totals import operations_payload
     from api.compliance.clarifications import serialize_request, text_reviews
     from api.compliance.pld_document_slots import document_slots_for_entity
 
@@ -1444,6 +1480,8 @@ def _my_expedient_row(entity: PLDEntity) -> dict:
         "relationship": entity.relationship,
         "email": entity.email or "",
         "ppe_screening_enabled": bool(entity.ppe_screening_enabled),
+        "operations_requested": bool(entity.operations_requested),
+        "operations_skipped": bool(entity.operations_skipped),
         "metadata": entity.metadata if isinstance(entity.metadata, dict) else {},
         "expedient": (
             {
@@ -1475,6 +1513,7 @@ def _my_expedient_row(entity: PLDEntity) -> dict:
         ],
         "document_slots": slots,
         "clarification_requests": requests,
+        "operations": operations_payload(entity),
         "vulnerable_activity": _invitee_vulnerable_activity(entity),
         "vulnerable_activity_guess": _invitee_vulnerable_guess(entity),
         "vulnerable_activity_catalog": _invitee_vulnerable_catalog(),

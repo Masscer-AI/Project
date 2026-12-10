@@ -230,6 +230,14 @@ class PLDEntity(models.Model):
         default=False,
         help_text="When true, screen the representative and beneficial owners as politically exposed persons.",
     )
+    operations_requested = models.BooleanField(
+        default=False,
+        help_text="When true, the counterparty is asked to upload CFDI for this relationship.",
+    )
+    operations_skipped = models.BooleanField(
+        default=False,
+        help_text="The counterparty continued without uploading CFDI. Totals stay not analyzed.",
+    )
     matrix_profile = models.ForeignKey(
         "PLDMatrixProfile",
         on_delete=models.SET_NULL,
@@ -690,6 +698,131 @@ class PLDInvite(models.Model):
             self.save(update_fields=["status", "updated_at"])
             return True
         return False
+
+
+def pld_cfdi_batch_upload_to(instance, filename):
+    import os
+
+    ext = os.path.splitext(filename)[1].lower()[:8]
+    if ext not in {".xml", ".zip"}:
+        ext = ".bin"
+    return f"pld_cfdi_batches/{instance.id}/{uuid.uuid4()}{ext}"
+
+
+class PLDCfdiBatch(models.Model):
+    """One XML or ZIP upload of CFDI for a counterparty relationship."""
+
+    class Source(models.TextChoices):
+        ORG = "org", "Organization"
+        COUNTERPARTY = "counterparty", "Counterparty"
+
+    class Status(models.TextChoices):
+        RECEIVED = "received", "Received"
+        PROCESSING = "processing", "Processing"
+        PUBLISHED = "published", "Published"
+        PARTIAL = "partial", "Partial"
+        FAILED = "failed", "Failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(
+        "authenticate.Organization",
+        on_delete=models.CASCADE,
+        related_name="pld_cfdi_batches",
+    )
+    entity = models.ForeignKey(
+        PLDEntity,
+        on_delete=models.CASCADE,
+        related_name="cfdi_batches",
+    )
+    uploaded_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="pld_cfdi_batches",
+    )
+    source = models.CharField(max_length=16, choices=Source.choices)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.RECEIVED,
+        db_index=True,
+    )
+    file = models.FileField(upload_to=pld_cfdi_batch_upload_to)
+    original_filename = models.CharField(max_length=255, blank=True, default="")
+    period_start = models.DateField(null=True, blank=True)
+    period_end = models.DateField(null=True, blank=True)
+    accepted_count = models.PositiveIntegerField(default=0)
+    duplicate_count = models.PositiveIntegerField(default=0)
+    conflict_count = models.PositiveIntegerField(default=0)
+    rejected_count = models.PositiveIntegerField(default=0)
+    out_of_scope_count = models.PositiveIntegerField(default=0)
+    error = models.CharField(max_length=500, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "PLD CFDI batch"
+        verbose_name_plural = "PLD CFDI batches"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["organization", "entity", "-created_at"]),
+        ]
+
+    def __str__(self):
+        return f"PLDCfdiBatch({self.status}, {self.entity_id})"
+
+
+class PLDCfdiVoucher(models.Model):
+    """One CFDI kept for the organization. The same UUID is stored once."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(
+        "authenticate.Organization",
+        on_delete=models.CASCADE,
+        related_name="pld_cfdi_vouchers",
+    )
+    entity = models.ForeignKey(
+        PLDEntity,
+        on_delete=models.CASCADE,
+        related_name="cfdi_vouchers",
+    )
+    batch = models.ForeignKey(
+        PLDCfdiBatch,
+        on_delete=models.CASCADE,
+        related_name="vouchers",
+    )
+    uuid = models.CharField(max_length=36)
+    voucher_type = models.CharField(max_length=8)
+    issued_at = models.DateTimeField(null=True, blank=True)
+    currency = models.CharField(max_length=8, blank=True, default="")
+    subtotal = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    payment_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    issuer_rfc = models.CharField(max_length=13, blank=True, default="")
+    issuer_name = models.CharField(max_length=300, blank=True, default="")
+    receiver_rfc = models.CharField(max_length=13, blank=True, default="")
+    receiver_name = models.CharField(max_length=300, blank=True, default="")
+    conflict = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "PLD CFDI voucher"
+        verbose_name_plural = "PLD CFDI vouchers"
+        ordering = ["-issued_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization", "uuid"],
+                name="unique_pld_cfdi_voucher_per_org_uuid",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["organization", "entity", "issued_at"]),
+        ]
+
+    def __str__(self):
+        return f"PLDCfdiVoucher({self.uuid}, {self.voucher_type})"
 
 
 class WatchlistListSlug(models.TextChoices):

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import toast from "react-hot-toast";
 import { AppPage } from "../../components/AppPage/AppPage";
 import { watchlistLabel } from "../pld/expediente/watchlistLabels";
+import { PldOperationsCard } from "./PldOperationsCard";
 import {
   Badge,
   Box,
@@ -927,6 +928,9 @@ export default function ComplianceHubPage() {
                 >
                   {t("compliance-new-run")}
                 </Button>
+              ) : null}
+              {selected.relationship ? (
+                <PldOperationsCard entityId={selected.id} mode="org" />
               ) : null}
               {selected.relationship ? (
                 <Group>

@@ -2476,6 +2476,8 @@ export type TPldEntity = {
   email?: string;
   rfc?: string;
   ppe_screening_enabled?: boolean;
+  operations_requested?: boolean;
+  operations_skipped?: boolean;
   matrix_profile?: { id: string; name: string } | null;
   metadata: Record<string, string | number | boolean | null | undefined>;
   created_at: string | null;
@@ -2809,6 +2811,89 @@ export const sendPldEntityInvite = async (entityId: string) => {
   );
 };
 
+export type TPldOperationsTotals = {
+  currency: string;
+  issued_gross: string;
+  issued_adjustments: string;
+  issued_net: string;
+  received_gross: string;
+  received_adjustments: string;
+  received_net: string;
+  collections: string;
+  payments: string;
+};
+
+export type TPldOperations = {
+  operations_requested: boolean;
+  operations_skipped: boolean;
+  organization_rfc: string;
+  counterparty_rfc: string;
+  coverage: string;
+  batch: {
+    id: string;
+    status: string;
+    source?: string;
+    original_filename?: string;
+    accepted_count: number;
+    duplicate_count: number;
+    conflict_count: number;
+    rejected_count: number;
+    out_of_scope_count: number;
+    error?: string;
+  } | null;
+  totals: TPldOperationsTotals[];
+};
+
+export const getPldOperations = async (entityId: string) => {
+  return makeAuthenticatedRequest<TPldOperations>(
+    "GET",
+    `/v1/compliance/entities/${entityId}/cfdi-operations/`
+  );
+};
+
+export const updatePldOperations = async (
+  entityId: string,
+  payload: {
+    operations_requested?: boolean;
+    rfc?: string;
+    organization_rfc?: string;
+  }
+) => {
+  return makeAuthenticatedRequest<TPldEntity>(
+    "PATCH",
+    `/v1/compliance/entities/${entityId}/`,
+    payload
+  );
+};
+
+export const uploadPldCfdiBatch = async (entityId: string, file: File) => {
+  const body = new FormData();
+  body.append("file", file);
+  return makeAuthenticatedRequest<{ batch: { id: string; status: string } }>(
+    "POST",
+    `/v1/compliance/entities/${entityId}/cfdi-batches/`,
+    body
+  );
+};
+
+export const uploadMyPldCfdiBatch = async (entityId: string, file: File) => {
+  const body = new FormData();
+  body.append("file", file);
+  return makeAuthenticatedRequest<{ batch: { id: string; status: string } }>(
+    "POST",
+    `/v1/compliance/my-expedients/${entityId}/cfdi-batches/`,
+    body
+  );
+};
+
+export const skipMyPldOperations = async (entityId: string) => {
+  return makeAuthenticatedRequest<TMyPldExpedient>(
+    "PATCH",
+    `/v1/compliance/my-expedients/${entityId}/`,
+    { action: "skip_operations" }
+  );
+};
+
 export const acceptPldInvite = async (token: string) => {
   return makeAuthenticatedRequest<{ ok: boolean }>(
     "POST",
@@ -2850,6 +2935,9 @@ export type TMyPldExpedient = {
   relationship: string | null;
   email?: string;
   ppe_screening_enabled?: boolean;
+  operations_requested?: boolean;
+  operations_skipped?: boolean;
+  operations?: TPldOperations | null;
   metadata?: Record<string, unknown>;
   expedient: {
     id: string;

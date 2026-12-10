@@ -26,6 +26,7 @@ import {
 } from "../../../modules/apiCalls";
 import { flowFurthest, PldIdentificationDossier, ProcessBar, stepLabelKeys } from "./PldIdentificationDossier";
 import { PldIntakeForm } from "./PldIntakeForm";
+import { PldOperationsCard } from "../../compliance/PldOperationsCard";
 
 function ResetExpedienteButton({
   entityId,
@@ -278,6 +279,20 @@ export default function MyPldExpedientePage() {
                 return (
                   <Stack key={row.id} gap="md">
                     <ProcessBar furthest={reached} current={view} labels={stepLabels} onPick={pickStep} />
+                    {row.operations_requested ? (
+                      <PldOperationsCard
+                        entityId={row.id}
+                        mode="invitee"
+                        operations={row.operations}
+                        onChange={(operations) =>
+                          saveRow({
+                            ...row,
+                            operations,
+                            operations_skipped: operations.operations_skipped,
+                          })
+                        }
+                      />
+                    ) : null}
                     {view === 0 ? (
                       <PldIntakeForm
                         row={row}
