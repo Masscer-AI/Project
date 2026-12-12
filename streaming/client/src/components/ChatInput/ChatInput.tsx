@@ -5,12 +5,12 @@ import { useStore } from "../../modules/store";
 import toast from "react-hot-toast";
 import { Thumbnail } from "../Thumbnail/Thumbnail";
 import { useTranslation } from "react-i18next";
-import { generateDocumentBrief, getDocuments, getGalleryItems, syncDriveDocument, updateAgent } from "../../modules/apiCalls";
-import type { TGalleryItem } from "../../modules/apiCalls";
+import { updateAgent } from "../../modules/apiCalls";
 import { SpeechHandler } from "../SpeechHandler/SpeechHandler";
 import { WebsiteFetcher } from "../WebsiteFetcher/WebsiteFetcher";
 import { DriveFilePicker } from "../DriveFilePicker/DriveFilePicker";
-import { TAttachment, TDocument } from "../../types";
+import { ExistingFilePicker } from "./ExistingFilePicker";
+import { TAttachment } from "../../types";
 
 import { useIsFeatureEnabled } from "../../hooks/useFeatureFlag";
 import { PoweredByMasscer } from "../PoweredByMasscer/PoweredByMasscer";
@@ -26,12 +26,10 @@ import {
   Group,
   Text,
   Title,
-  Card,
   Divider,
   Indicator,
   Menu,
   Textarea as MantineTextarea,
-  Loader as MantineLoader,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import {
@@ -44,7 +42,6 @@ import {
   IconLink,
   IconTrash,
   IconBrandGoogleDrive,
-  IconRefresh,
   IconTree,
   IconUsers,
   IconAdjustments,
@@ -792,7 +789,7 @@ const PlusMenu = ({
       </Menu>
       )}
 
-      <RagConfig
+      <ExistingFilePicker
         opened={ragConfigOpened}
         onClose={closeRagConfig}
         existingFilesOnly={existingFilesOnly}
@@ -991,296 +988,6 @@ export const FileLoader = () => {
         </Button>
       </label>
     </>
-  );
-};
-
-async function loadGalleryDocuments(): Promise<TGalleryItem[]> {
-  const items: TGalleryItem[] = [];
-  let offset = 0;
-  let hasNext = true;
-  while (hasNext && offset < 500) {
-    const page = await getGalleryItems({ type: "document", limit: 100, offset });
-    items.push(...(page.results || []));
-    hasNext = Boolean(page.has_next);
-    offset += page.limit || 100;
-  }
-  return items;
-}
-
-const RagConfig = ({
-  opened,
-  onClose,
-  existingFilesOnly = false,
-}: {
-  opened: boolean;
-  onClose: () => void;
-  existingFilesOnly?: boolean;
-}) => {
-  const [documents, setDocuments] = useState([] as TDocument[]);
-  const [galleryItems, setGalleryItems] = useState([] as TGalleryItem[]);
-  const [isLoading, setIsLoading] = useState(false);
-
-  const { t } = useTranslation();
-
-  useEffect(() => {
-    if (opened) getDocs();
-  }, [opened]);
-
-  const getDocs = async () => {
-    setIsLoading(true);
-    try {
-      const [docs, gallery] = await Promise.all([
-        getDocuments({ hasFileOnly: existingFilesOnly }),
-        loadGalleryDocuments(),
-      ]);
-      setDocuments(Array.isArray(docs) ? docs : []);
-      setGalleryItems(gallery);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  return (
-    <Modal
-      opened={opened}
-      onClose={onClose}
-      title={<Title order={4}>{t("select-documents-to-use")}</Title>}
-      size="lg"
-      centered
-      overlayProps={{ backgroundOpacity: 0.55, blur: 3 }}
-    >
-      <Group gap="sm" justify="center">
-        {isLoading && (
-          <Stack align="center" py="xl">
-            <MantineLoader />
-            <Text size="sm" c="dimmed">
-              {t("loading-documents")}
-            </Text>
-          </Stack>
-        )}
-        {!isLoading && documents.length > 0 && (
-          <Stack gap="xs" w="100%">
-            <Text size="sm" fw={600}>
-              {t("knowledge-base")}
-            </Text>
-            <Group gap="sm">
-              {documents.map((d) => (
-                <DocumentCard d={d} key={d.id} existingFilesOnly={existingFilesOnly} />
-              ))}
-            </Group>
-          </Stack>
-        )}
-        {!isLoading && galleryItems.length > 0 && (
-          <Stack gap="xs" w="100%">
-            <Text size="sm" fw={600}>
-              {t("gallery-title")}
-            </Text>
-            <Group gap="sm">
-              {galleryItems.map((item) => (
-                <GalleryDocumentCard item={item} key={item.id} />
-              ))}
-            </Group>
-          </Stack>
-        )}
-        {!isLoading && documents.length === 0 && galleryItems.length === 0 && (
-          <Text c="dimmed" py="xl">
-            {t("no-documents-found")}
-          </Text>
-        )}
-      </Group>
-    </Modal>
-  );
-};
-
-const DocumentCard = ({
-  d,
-  existingFilesOnly = false,
-}: {
-  d: TDocument;
-  existingFilesOnly?: boolean;
-}) => {
-  const { addAttatchment, chatState, removeAttatchment } = useStore((s) => ({
-    addAttatchment: s.addAttachment,
-    chatState: s.chatState,
-    removeAttatchment: s.deleteAttachment,
-  }));
-
-  const { t } = useTranslation();
-  const isAttached =
-    chatState.attachments.findIndex((a) => a.id == d.id) !== -1;
-
-  const toggleDocument = (d: TDocument) => {
-    if (!isAttached) {
-      const attachment: TAttachment = {
-        content: d.text,
-        name: d.name,
-        type: d.content_type || "text/plain",
-        id: d.id,
-        mode: "all_possible_text",
-        text: d.text,
-      };
-      addAttatchment(attachment, true);
-    } else {
-      removeAttatchment(
-        chatState.attachments.findIndex((a) => a.id == d.id)
-      );
-    }
-  };
-
-  const generateBrief = async () => {
-    toast.success(t("generating-brief"));
-    await generateDocumentBrief(String(d.id));
-  };
-
-  const syncFromDrive = async () => {
-    try {
-      toast.loading(t("drive-sync-loading"), { id: `sync-${d.id}` });
-      const updated = await syncDriveDocument(d.id);
-      if (isAttached) {
-        const attachment: TAttachment = {
-          content: updated.text,
-          name: updated.name,
-          type: updated.content_type || "text/plain",
-          id: updated.id,
-          mode: "all_possible_text",
-          text: updated.text,
-        };
-        const idx = chatState.attachments.findIndex((a) => a.id == d.id);
-        if (idx !== -1) {
-          removeAttatchment(idx);
-          addAttatchment(attachment, true);
-        }
-      }
-      toast.success(t("drive-sync-success"), { id: `sync-${d.id}` });
-    } catch {
-      toast.error(t("drive-sync-error"), { id: `sync-${d.id}` });
-    }
-  };
-
-  return (
-    <Card
-      shadow="sm"
-      padding="sm"
-      radius="md"
-      withBorder
-      style={{
-        backgroundColor: isAttached
-          ? "var(--mantine-color-violet-light)"
-          : undefined,
-        borderColor: isAttached
-          ? "var(--mantine-color-violet-6)"
-          : undefined,
-        cursor: "pointer",
-      }}
-    >
-      <Text fw={500} mb="xs">
-        {d.name}
-      </Text>
-      {d.brief && (
-        <Text size="sm" c="dimmed" title={d.brief} mb="xs">
-          {d.brief.slice(0, 200)}...
-        </Text>
-      )}
-      {existingFilesOnly && (
-        <Text size="xs" c="dimmed" mb="xs">
-          {d.has_file ? "File available" : "No source file"}
-          {d.is_drive_linked ? ` · ${t("drive-linked-badge")}` : ""}
-        </Text>
-      )}
-      <Group gap="xs">
-        <Button
-          onClick={() => toggleDocument(d)}
-          leftSection={<IconPlus size={16} />}
-          variant={isAttached ? "filled" : "light"}
-          color={isAttached ? "violet" : "gray"}
-          size="xs"
-        >
-          {isAttached ? t("remove-document") : t("add-document")}
-        </Button>
-        {d.is_drive_linked && (
-          <Button
-            onClick={syncFromDrive}
-            leftSection={<IconRefresh size={16} />}
-            variant="light"
-            size="xs"
-          >
-            {t("drive-sync-action")}
-          </Button>
-        )}
-        {!d.brief && (
-          <Button
-            onClick={generateBrief}
-            leftSection={<IconPlus size={16} />}
-            variant="light"
-            size="xs"
-          >
-            {t("generate-brief")}
-          </Button>
-        )}
-      </Group>
-    </Card>
-  );
-};
-
-const GalleryDocumentCard = ({ item }: { item: TGalleryItem }) => {
-  const { addAttatchment, chatState, removeAttatchment } = useStore((s) => ({
-    addAttatchment: s.addAttachment,
-    chatState: s.chatState,
-    removeAttatchment: s.deleteAttachment,
-  }));
-  const { t } = useTranslation();
-  const isAttached = chatState.attachments.some(
-    (a) => a.attachment_id === item.id || a.id === item.id
-  );
-
-  const toggle = () => {
-    if (!isAttached) {
-      addAttatchment(
-        {
-          content: item.url,
-          name: item.name,
-          type: item.content_type || "application/octet-stream",
-          id: item.id,
-          attachment_id: item.id,
-          mode: "all_possible_text",
-          text: "",
-        },
-        true
-      );
-      return;
-    }
-    const index = chatState.attachments.findIndex(
-      (a) => a.attachment_id === item.id || a.id === item.id
-    );
-    if (index !== -1) removeAttatchment(index);
-  };
-
-  return (
-    <Card
-      shadow="sm"
-      padding="sm"
-      radius="md"
-      withBorder
-      style={{
-        backgroundColor: isAttached
-          ? "var(--mantine-color-violet-light)"
-          : undefined,
-        borderColor: isAttached ? "var(--mantine-color-violet-6)" : undefined,
-      }}
-    >
-      <Text fw={500} mb="xs">
-        {item.name}
-      </Text>
-      <Button
-        onClick={toggle}
-        leftSection={<IconPlus size={16} />}
-        variant={isAttached ? "filled" : "light"}
-        color={isAttached ? "violet" : "gray"}
-        size="xs"
-      >
-        {isAttached ? t("remove-document") : t("add-document")}
-      </Button>
-    </Card>
   );
 };
 

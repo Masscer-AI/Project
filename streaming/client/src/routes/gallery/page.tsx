@@ -28,7 +28,6 @@ import {
   IconSearch,
   IconMusic,
   IconPhoto,
-  IconPlayerPlay,
   IconSettings,
   IconTrash,
   IconVideo,
@@ -41,9 +40,11 @@ import { SaveToKnowledgeBaseButton } from "../../components/AttachmentVisibility
 import { isHtmlFile } from "../../components/HtmlPreview/HtmlFrame";
 import { HtmlPreviewModal } from "../../components/HtmlPreview/HtmlPreview";
 import {
-  DocumentFileIcon,
-  getDocumentFileMeta,
-} from "../../modules/documentFileMeta";
+  DocumentTypeMark,
+  GalleryAudioControl,
+  GalleryMediaPreview,
+} from "../../components/GalleryMedia/GalleryMediaPreview";
+import { getDocumentFileMeta } from "../../modules/documentFileMeta";
 import {
   deleteGalleryItem,
   getGalleryItems,
@@ -250,83 +251,39 @@ function ImageGalleryCard({
   onRequestVisibility: () => void;
   onIndexed?: (item: TGalleryItem) => void;
 }) {
-  const { t } = useTranslation();
-  const [opened, { open, close }] = useDisclosure(false);
+  const actions = () => (
+    <GalleryCardActions
+      item={item}
+      onOpenChat={onOpenChat}
+      onRequestDelete={onRequestDelete}
+      onRequestVisibility={onRequestVisibility}
+      onIndexed={onIndexed}
+    />
+  );
 
   return (
-    <>
-      <Card className="gallery-card" padding={0} withBorder radius="md" style={{ overflow: "hidden" }}>
-        <Box className="gallery-card-media">
-          <UnstyledButton
-            onClick={open}
-            style={{ display: "block", width: "100%" }}
-            aria-label={item.prompt || item.name}
-          >
-            <Box
-              style={{
-                aspectRatio: "1 / 1",
-                background: "var(--mantine-color-dark-7)",
-                overflow: "hidden",
-              }}
-            >
-              <img
-                src={item.url}
-                alt={item.prompt || item.name}
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "cover",
-                  display: "block",
-                }}
-              />
-            </Box>
-          </UnstyledButton>
-          <GalleryCardActions
-            item={item}
-            onOpenChat={onOpenChat}
-            onRequestDelete={onRequestDelete}
-            onRequestVisibility={onRequestVisibility}
-            onIndexed={onIndexed}
-          />
-        </Box>
-        <Stack gap={6} p="sm">
-          {item.prompt && <GalleryPrompt prompt={item.prompt} />}
-          <Text size="xs" c="dimmed">
-            {dateLabel}
-          </Text>
-          <ItemTagBadges tagIds={item.tag_ids} tagById={tagById} />
-        </Stack>
-      </Card>
-
-      <Modal
-        opened={opened}
-        onClose={close}
-        title={t("image-preview")}
-        size="lg"
-        centered
-      >
-        <Stack gap="md">
-          {item.prompt && <GalleryPrompt prompt={item.prompt} size="sm" />}
-          <img
-            src={item.url}
-            alt={item.prompt || item.name}
-            style={{
-              width: "100%",
-              maxHeight: "calc(100vh - 240px)",
-              objectFit: "contain",
-              borderRadius: 8,
-            }}
-          />
-          <GalleryCardActions
-            item={item}
-            onOpenChat={onOpenChat}
-            onRequestDelete={onRequestDelete}
-            onRequestVisibility={onRequestVisibility}
-            onIndexed={onIndexed}
-          />
-        </Stack>
-      </Modal>
-    </>
+    <Card className="gallery-card" padding={0} withBorder radius="md" style={{ overflow: "hidden" }}>
+      <Box className="gallery-card-media">
+        <GalleryMediaPreview
+          kind="image"
+          url={item.url}
+          name={item.name}
+          label={item.prompt || item.name}
+          lightboxHeader={
+            item.prompt ? <GalleryPrompt prompt={item.prompt} size="sm" /> : null
+          }
+          lightboxFooter={actions()}
+        />
+        {actions()}
+      </Box>
+      <Stack gap={6} p="sm">
+        {item.prompt && <GalleryPrompt prompt={item.prompt} />}
+        <Text size="xs" c="dimmed">
+          {dateLabel}
+        </Text>
+        <ItemTagBadges tagIds={item.tag_ids} tagById={tagById} />
+      </Stack>
+    </Card>
   );
 }
 
@@ -347,110 +304,39 @@ function VideoGalleryCard({
   onRequestVisibility: () => void;
   onIndexed?: (item: TGalleryItem) => void;
 }) {
-  const { t } = useTranslation();
-  const [opened, { open, close }] = useDisclosure(false);
+  const actions = () => (
+    <GalleryCardActions
+      item={item}
+      onOpenChat={onOpenChat}
+      onRequestDelete={onRequestDelete}
+      onRequestVisibility={onRequestVisibility}
+      onIndexed={onIndexed}
+    />
+  );
 
   return (
-    <>
-      <Card className="gallery-card" padding={0} withBorder radius="md" style={{ overflow: "hidden" }}>
-        <Box className="gallery-card-media">
-          <UnstyledButton
-            onClick={open}
-            style={{ display: "block", width: "100%", position: "relative" }}
-            aria-label={item.prompt || item.name}
-          >
-            <Box
-              style={{
-                aspectRatio: "16 / 9",
-                background: "var(--mantine-color-dark-7)",
-                overflow: "hidden",
-              }}
-            >
-              <video
-                src={item.url}
-                muted
-                playsInline
-                preload="metadata"
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "cover",
-                  display: "block",
-                }}
-              />
-              <Box
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  background: "rgba(0,0,0,0.35)",
-                }}
-              >
-                <Box
-                  style={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: "50%",
-                    background: "rgba(0,0,0,0.65)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <IconPlayerPlay size={22} color="white" />
-                </Box>
-              </Box>
-            </Box>
-          </UnstyledButton>
-          <GalleryCardActions
-            item={item}
-            onOpenChat={onOpenChat}
-            onRequestDelete={onRequestDelete}
-            onRequestVisibility={onRequestVisibility}
-            onIndexed={onIndexed}
-          />
-        </Box>
-        <Stack gap={6} p="sm">
-          {item.prompt && <GalleryPrompt prompt={item.prompt} />}
-          <Text size="xs" c="dimmed">
-            {dateLabel}
-          </Text>
-          <ItemTagBadges tagIds={item.tag_ids} tagById={tagById} />
-        </Stack>
-      </Card>
-
-      <Modal
-        opened={opened}
-        onClose={close}
-        title={t("generated-video")}
-        size="lg"
-        centered
-      >
-        <Stack gap="md">
-          {item.prompt && <GalleryPrompt prompt={item.prompt} size="sm" />}
-          <video
-            src={item.url}
-            controls
-            autoPlay
-            playsInline
-            style={{
-              width: "100%",
-              maxHeight: "calc(100vh - 240px)",
-              borderRadius: 8,
-            }}
-          />
-          <GalleryCardActions
-            item={item}
-            onOpenChat={onOpenChat}
-            onRequestDelete={onRequestDelete}
-            onRequestVisibility={onRequestVisibility}
-            onIndexed={onIndexed}
-          />
-        </Stack>
-      </Modal>
-    </>
+    <Card className="gallery-card" padding={0} withBorder radius="md" style={{ overflow: "hidden" }}>
+      <Box className="gallery-card-media">
+        <GalleryMediaPreview
+          kind="video"
+          url={item.url}
+          name={item.name}
+          label={item.prompt || item.name}
+          lightboxHeader={
+            item.prompt ? <GalleryPrompt prompt={item.prompt} size="sm" /> : null
+          }
+          lightboxFooter={actions()}
+        />
+        {actions()}
+      </Box>
+      <Stack gap={6} p="sm">
+        {item.prompt && <GalleryPrompt prompt={item.prompt} />}
+        <Text size="xs" c="dimmed">
+          {dateLabel}
+        </Text>
+        <ItemTagBadges tagIds={item.tag_ids} tagById={tagById} />
+      </Stack>
+    </Card>
   );
 }
 
@@ -499,13 +385,7 @@ function AudioGalleryCard({
           </Box>
         </Group>
 
-        <audio
-          controls
-          src={item.url}
-          preload="metadata"
-          playsInline
-          style={{ width: "100%" }}
-        />
+        <GalleryAudioControl url={item.url} />
 
         {item.prompt && <GalleryPrompt prompt={item.prompt} />}
         <ItemTagBadges tagIds={item.tag_ids} tagById={tagById} />
@@ -544,25 +424,7 @@ function DocumentGalleryCard({
   const [opened, { open, close }] = useDisclosure(false);
   const heading = (
     <Group gap="sm" wrap="nowrap" align="flex-start">
-      <Box
-        style={{
-          width: 52,
-          height: 52,
-          borderRadius: 12,
-          background: `var(--mantine-color-${meta.color}-9)`,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-        }}
-      >
-        <DocumentFileIcon
-          name={item.name}
-          contentType={item.content_type}
-          size={28}
-          color="white"
-        />
-      </Box>
+      <DocumentTypeMark name={item.name} contentType={item.content_type} />
       <Box style={{ minWidth: 0, flex: 1 }}>
         <Group gap={6} mb={4}>
           <Badge size="xs" variant="light" color={meta.color}>
