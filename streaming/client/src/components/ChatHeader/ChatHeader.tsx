@@ -16,7 +16,6 @@ import {
   Text,
   Title,
   Badge,
-  Box,
   Card,
   Checkbox,
   Tooltip,
@@ -31,6 +30,7 @@ import { useIsFeatureEnabled } from "../../hooks/useFeatureFlag";
 import type { TVoiceCatalogEntry } from "../../types/agents";
 import { useLocalizedToolName } from "../../utils/localizedToolName";
 import { AgentIcon, AGENT_ICON_NAMES, DEFAULT_AGENT_ICON } from "../AgentIcon/AgentIcon";
+import { agentsInChatSelectionOrder } from "../../modules/agentSelection";
 import { AppHeader } from "../AppHeader/AppHeader";
 import { ToolsSelectorModal } from "../ToolsSelectorModal/ToolsSelectorModal";
 import {
@@ -1077,6 +1077,13 @@ const AgentConfigForm = ({ agent, onSave, onDelete }: TAgentConfigProps) => {
   );
 };
 
+function agentInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[words.length - 1][0]}`.toUpperCase();
+}
+
 const AgentsModal = ({
   opened: openedProp,
   onOpen: onOpenProp,
@@ -1086,12 +1093,20 @@ const AgentsModal = ({
   onOpen?: () => void;
   onClose?: () => void;
 }) => {
-  const { agents, addAgent } = useStore((state) => ({
+  const { agents, addAgent, selectedSlugs } = useStore((state) => ({
     agents: state.agents,
     addAgent: state.addAgent,
+    selectedSlugs: state.chatState.selectedAgents,
   }));
 
   const { t } = useTranslation();
+  const selected = agentsInChatSelectionOrder(agents, selectedSlugs).filter(
+    (agent) => !isComplianceAssistant(agent)
+  );
+  const selectedLabel =
+    selected.length === 0
+      ? t("agents")
+      : selected.map((agent) => agent.name).join(", ");
   const [internalOpened, internalHandlers] = useDisclosure(false);
   const isControlled =
     openedProp !== undefined &&
@@ -1106,11 +1121,28 @@ const AgentsModal = ({
     <>
       <Button
         variant="light"
-        leftSection={<IconSparkles size={18} />}
+        leftSection={
+          selected.length === 0 ? <IconSparkles size={18} /> : undefined
+        }
         onClick={open}
+        aria-label={selectedLabel}
         data-onboarding-target="agents-modal-trigger"
+        px="sm"
       >
-        {t("agents")}
+        {selected.length === 0 ? (
+          t("agents")
+        ) : (
+          <Group gap="sm" wrap="nowrap">
+            {selected.map((agent) => (
+              <Group key={agent.slug} gap={6} wrap="nowrap">
+                <AgentIcon name={agent.icon} size={16} />
+                <Text size="sm" fw={600} lh={1}>
+                  {agentInitials(agent.name)}
+                </Text>
+              </Group>
+            ))}
+          </Group>
+        )}
       </Button>
 
       <Modal

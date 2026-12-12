@@ -486,7 +486,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 }
               }}
             />
-            <div className="flex shrink-0 items-center justify-between px-1 md:px-4 pb-1 md:pb-3 pt-1 md:pt-2">
+            <div className="flex shrink-0 items-center justify-between px-1 md:px-4 pb-1 pt-1 md:pt-2">
               <div className="flex gap-2">
                 <PlusMenu existingFilesOnly={true} />
               </div>
@@ -501,11 +501,11 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 <IconSend size={18} />
               </ActionIcon>
             </div>
+            <PoweredByMasscer
+              className="m-0 text-center text-xs pb-2"
+              style={{ color: "var(--font-color)", opacity: 0.45 }}
+            />
           </div>
-          <PoweredByMasscer
-            className="text-center text-xs mt-1"
-            style={{ color: "var(--font-color)", opacity: 0.4 }}
-          />
         </section>
       </div>
     );
@@ -614,7 +614,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             name="chat-input"
             variant="unstyled"
           />
-          <div className="flex shrink-0 items-center justify-between px-1 md:px-4 pb-1 md:pb-4 pt-1 md:pt-3 relative z-10 min-w-0">
+          <div className="flex shrink-0 items-center justify-between px-1 md:px-4 pb-1 pt-1 md:pt-3 relative z-10 min-w-0">
             <div className="flex gap-2 relative z-20 min-w-0 flex-shrink">
               <PlusMenu
                 existingFilesOnly={false}
@@ -653,11 +653,11 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               )}
             </div>
           </div>
+          <PoweredByMasscer
+            className="m-0 text-center text-xs pb-2 md:pb-3"
+            style={{ color: "var(--font-color)", opacity: 0.45 }}
+          />
         </div>
-        <PoweredByMasscer
-          className="text-center text-xs mt-1"
-          style={{ color: "var(--font-color)", opacity: 0.4 }}
-        />
       </section>
     </div>
   );
