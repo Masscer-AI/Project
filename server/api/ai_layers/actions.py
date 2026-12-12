@@ -142,6 +142,19 @@ def check_models_for_providers():
                 }
             },
         },
+        {
+            "name": "GPT-6.3 Astra",
+            "slug": "gpt-6.3-astra",
+            "lists": ADVANCED_LISTS,
+            "is_reasoning_model": True,
+            "reasoning_levels": ["low", "medium", "high", "xhigh", "max"],
+            "pricing": {
+                "text": {
+                    "prompt": "8.00 USD / 1000000",
+                    "output": "40.00 USD / 1000000",
+                }
+            },
+        },
     ]
 
     google_models_objects = [
