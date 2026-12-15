@@ -568,6 +568,7 @@ class LanguageModelAdmin(admin.ModelAdmin):
         "name",
         "slug",
         "pricing_table",
+        "context_window",
         "provider",
         "created_at",
         "updated_at",

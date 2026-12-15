@@ -913,6 +913,7 @@ export default function ChatView() {
               loaderData.query && !loaderData.sendQuery ? loaderData.query : ""
             }
             composerMode={composerMode}
+            contextRevision={`${messages.length}:${messages.at(-1)?.id ?? ""}`}
             readOnly={isViewer}
             readOnlyMessage={
               isWhatsappConversation && composerMode === "readonly"

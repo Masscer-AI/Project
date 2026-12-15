@@ -2413,6 +2413,52 @@ export const getAgentSessionExecutionLogForMessage = async (
   );
 };
 
+export type ComposerContextSegments = {
+  instructions: number;
+  tools: number;
+  conversation: number;
+};
+
+export type ComposerContextAgent = {
+  agent_slug: string;
+  agent_name: string;
+  model_slug: string;
+  model_name: string;
+  provider: string;
+  input_tokens: number;
+  context_window: number | null;
+  percent: number | null;
+  segments?: ComposerContextSegments;
+};
+
+export type ComposerContextReport = {
+  status: "ready" | "unavailable";
+  input_tokens?: number;
+  context_window?: number | null;
+  percent?: number | null;
+  model_name?: string;
+  model_slug?: string;
+  agent_name?: string;
+  agent_slug?: string;
+  segments?: ComposerContextSegments;
+  agents: ComposerContextAgent[];
+};
+
+export const fetchComposerContext = async (payload: {
+  conversation_id: string;
+  agent_slugs: string[];
+  draft_text: string;
+  pending_attachments?: { name: string; type: string }[];
+  multiagentic_modality?: "isolated" | "grupal";
+  client_datetime?: ClientDatetimePayload;
+}) => {
+  return makeAuthenticatedRequest<ComposerContextReport>(
+    "POST",
+    "/v1/ai_layers/composer-context/",
+    payload
+  );
+};
+
 export const triggerAgentTask = async (payload: TriggerAgentTaskPayload) => {
   return makeAuthenticatedRequest<TriggerAgentTaskResponse>(
     "POST",

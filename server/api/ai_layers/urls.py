@@ -1,4 +1,5 @@
 from django.urls import path
+from .composer_context import ComposerContextView
 from .views import (
     AgentView,
     AgentTaskView,
@@ -46,6 +47,11 @@ urlpatterns = [
         name="get_formatted_system_prompt",
     ),
     path("agent-task/conversation/", AgentTaskView.as_view(), name="agent_task_conversation"),
+    path(
+        "composer-context/",
+        ComposerContextView.as_view(),
+        name="composer_context",
+    ),
     path("agent-task/platform/", PlatformAgentTaskView.as_view(), name="agent_task_platform"),
     path("agent-task/compliance/", ComplianceAgentTaskView.as_view(), name="agent_task_compliance"),
     path(

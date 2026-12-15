@@ -54,6 +54,7 @@ import {
 } from "../../modules/apiCalls";
 import { agentsInChatSelectionOrder } from "../../modules/agentSelection";
 import { ToolsSelectorModal } from "../ToolsSelectorModal/ToolsSelectorModal";
+import { ContextWindowMeter } from "./ContextWindowMeter";
 
 interface ChatInputProps {
   handleSendMessage: (input: string) => Promise<boolean>;
@@ -61,6 +62,7 @@ interface ChatInputProps {
   readOnly?: boolean;
   readOnlyMessage?: string;
   composerMode?: "agent" | "human" | "readonly";
+  contextRevision?: string | number;
 }
 
 const TEXT_EXTENSIONS = [
@@ -260,6 +262,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   readOnly = false,
   readOnlyMessage,
   composerMode,
+  contextRevision = 0,
 }) => {
   const { t } = useTranslation();
   const {
@@ -624,6 +627,24 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               {!isLockedMasscerChat && <ToolsMenu />}
             </div>
             <div className="flex gap-2 items-center flex-shrink-0">
+              {conversationId && (
+                <ContextWindowMeter
+                  conversationId={conversationId}
+                  agentSlugs={chatState.selectedAgents}
+                  draft={textPrompt}
+                  pendingAttachments={[
+                    ...attachments.map((item) => ({
+                      name: item.name || "",
+                      type: item.type || "attachment",
+                    })),
+                    ...(chatState.specifiedUrls || []).map((item) => ({
+                      name: item.url,
+                      type: "website",
+                    })),
+                  ]}
+                  revision={contextRevision}
+                />
+              )}
               {isTranscribeEnabled && (
                 <SpeechHandler onTranscript={handleAudioTranscript} />
               )}

@@ -1,5 +1,12 @@
 {
   "type-your-message": "Escribe tu mensaje...",
+  "context-window-usage": "Uso del contexto",
+  "context-window-full": "{{percent}}% lleno",
+  "context-window-of": "{{used}} / {{window}}",
+  "context-window-instructions": "Instrucciones",
+  "context-window-tools": "Herramientas",
+  "context-window-conversation": "Conversación",
+  "context-window-meter-agent": "{{name}} · {{percent}}%",
   "settings": "Configuración",
   "you": "Tú",
   "new-chat": "Nueva conversación",

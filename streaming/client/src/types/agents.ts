@@ -20,6 +20,7 @@ export type TModel = {
     [key in TOutputMode]: TModelPricing;
   };
   reasoning_levels?: string[];
+  context_window?: number | null;
 };
 
 type TLLM = {

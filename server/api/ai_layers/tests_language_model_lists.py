@@ -112,16 +112,20 @@ class LanguageModelListTests(TestCase):
                     "output": "1.00 USD / 1000000",
                 }
             },
+            "context_window": 1_050_000,
         }
         model = _upsert_language_model(self.provider, payload, "OpenAI")
+        self.assertEqual(model.context_window, 1_050_000)
         self.assertEqual(
             set(model.lists.values_list("slug", flat=True)), {"default"}
         )
         payload["lists"] = ["advanced"]
+        payload["context_window"] = 1_048_576
         model = _upsert_language_model(self.provider, payload, "OpenAI")
         self.assertEqual(
             set(model.lists.values_list("slug", flat=True)), {"advanced"}
         )
+        self.assertEqual(model.context_window, 1_048_576)
 
     def test_sync_drops_models_missing_from_code_and_fills_null_agents(self):
         from django.core.cache import cache
@@ -161,3 +165,33 @@ class LanguageModelListTests(TestCase):
             get_agent_list_cache_key(self.owner.id, str(self.org.id)),
             cached_key,
         )
+
+    def test_catalog_sets_published_context_windows(self):
+        from api.ai_layers.actions import check_models_for_providers
+
+        AIProvider.objects.create(name="openai")
+        AIProvider.objects.create(name="google")
+        slugs = check_models_for_providers()
+        windows = dict(
+            LanguageModel.objects.filter(slug__in=slugs).values_list(
+                "slug", "context_window"
+            )
+        )
+        openai = {
+            "gpt-6-luna",
+            "gpt-6.1-sol",
+            "gpt-6.2-sol",
+            "gpt-6-astra",
+            "gpt-6.2-astra",
+            "gpt-6.3-astra",
+        }
+        google = {
+            "gemini-3.5-flash-lite",
+            "gemini-4-hydrogen",
+            "gemini-4-argon",
+            "gemini-4-carbon",
+            "gemini-3.8-flash",
+        }
+        self.assertEqual(slugs, openai | google)
+        self.assertEqual({windows[slug] for slug in openai}, {1_050_000})
+        self.assertEqual({windows[slug] for slug in google}, {1_048_576})

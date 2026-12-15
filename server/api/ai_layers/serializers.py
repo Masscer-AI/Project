@@ -126,7 +126,15 @@ class LanguageModelSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = LanguageModel
-        fields = ["id", "provider", "slug", "name", "pricing", "reasoning_levels"]
+        fields = [
+            "id",
+            "provider",
+            "slug",
+            "name",
+            "pricing",
+            "reasoning_levels",
+            "context_window",
+        ]
 
 class AgentSerializer(serializers.ModelSerializer):
     llm = LanguageModelSerializer(read_only=True)

@@ -38,6 +38,11 @@ def _sync_language_model_lists(language_model, list_slugs):
 
 
 def _upsert_language_model(provider, model, provider_label):
+    context_window = model.get("context_window")
+    if not isinstance(context_window, int) or context_window < 1:
+        raise ValueError(
+            f"Language model '{model['slug']}' needs a context_window in tokens."
+        )
     language_model, created = LanguageModel.objects.get_or_create(
         provider=provider,
         slug=model["slug"],
@@ -46,6 +51,7 @@ def _upsert_language_model(provider, model, provider_label):
             "pricing": model["pricing"],
             "is_reasoning_model": model.get("is_reasoning_model", False),
             "reasoning_levels": list(model.get("reasoning_levels") or []),
+            "context_window": context_window,
         },
     )
     if created:
@@ -64,6 +70,9 @@ def _upsert_language_model(provider, model, provider_label):
         if language_model.reasoning_levels != reasoning_levels:
             language_model.reasoning_levels = reasoning_levels
             updated = True
+        if language_model.context_window != context_window:
+            language_model.context_window = context_window
+            updated = True
         if updated:
             language_model.save()
             printer.yellow(
@@ -80,6 +89,7 @@ def check_models_for_providers():
         {
             "name": "GPT-6 Luna",
             "slug": "gpt-6-luna",
+            "context_window": 1_050_000,
             "lists": DEFAULT_LISTS,
             "is_reasoning_model": True,
             "reasoning_levels": ["none", "low", "medium", "high", "xhigh", "max"],
@@ -93,6 +103,7 @@ def check_models_for_providers():
         {
             "name": "GPT-6.1 Sol",
             "slug": "gpt-6.1-sol",
+            "context_window": 1_050_000,
             "lists": DEFAULT_LISTS,
             "is_reasoning_model": True,
             "reasoning_levels": ["low", "medium", "high", "xhigh", "max"],
@@ -106,6 +117,7 @@ def check_models_for_providers():
         {
             "name": "GPT-6.2 Sol",
             "slug": "gpt-6.2-sol",
+            "context_window": 1_050_000,
             "lists": DEFAULT_LISTS,
             "is_reasoning_model": True,
             "reasoning_levels": ["low", "medium", "high", "xhigh", "max"],
@@ -119,6 +131,7 @@ def check_models_for_providers():
         {
             "name": "GPT-6 Astra",
             "slug": "gpt-6-astra",
+            "context_window": 1_050_000,
             "lists": ADVANCED_LISTS,
             "is_reasoning_model": True,
             "reasoning_levels": ["low", "medium", "high", "xhigh", "max"],
@@ -132,6 +145,7 @@ def check_models_for_providers():
         {
             "name": "GPT-6.2 Astra",
             "slug": "gpt-6.2-astra",
+            "context_window": 1_050_000,
             "lists": ADVANCED_LISTS,
             "is_reasoning_model": True,
             "reasoning_levels": ["low", "medium", "high", "xhigh", "max"],
@@ -145,6 +159,7 @@ def check_models_for_providers():
         {
             "name": "GPT-6.3 Astra",
             "slug": "gpt-6.3-astra",
+            "context_window": 1_050_000,
             "lists": ADVANCED_LISTS,
             "is_reasoning_model": True,
             "reasoning_levels": ["low", "medium", "high", "xhigh", "max"],
@@ -161,6 +176,7 @@ def check_models_for_providers():
         {
             "name": "Gemini 3.5 Flash-Lite",
             "slug": "gemini-3.5-flash-lite",
+            "context_window": 1_048_576,
             "lists": DEFAULT_LISTS,
             "is_reasoning_model": True,
             "reasoning_levels": ["minimal", "low", "medium", "high"],
@@ -174,6 +190,7 @@ def check_models_for_providers():
         {
             "name": "Gemini 4 Hydrogen",
             "slug": "gemini-4-hydrogen",
+            "context_window": 1_048_576,
             "lists": DEFAULT_LISTS,
             "is_reasoning_model": True,
             "reasoning_levels": ["low", "medium", "high", "xhigh"],
@@ -187,6 +204,7 @@ def check_models_for_providers():
         {
             "name": "Gemini 4 Argon",
             "slug": "gemini-4-argon",
+            "context_window": 1_048_576,
             "lists": ADVANCED_LISTS,
             "is_reasoning_model": True,
             "reasoning_levels": ["low", "medium", "high"],
@@ -200,6 +218,7 @@ def check_models_for_providers():
         {
             "name": "Gemini 4 Carbon",
             "slug": "gemini-4-carbon",
+            "context_window": 1_048_576,
             "lists": ADVANCED_LISTS,
             "is_reasoning_model": True,
             "reasoning_levels": ["low", "medium", "high"],
@@ -213,6 +232,7 @@ def check_models_for_providers():
         {
             "name": "Gemini 3.8 Flash",
             "slug": "gemini-3.8-flash",
+            "context_window": 1_048_576,
             "lists": DEFAULT_LISTS,
             "is_reasoning_model": True,
             "reasoning_levels": ["low", "medium", "high"],

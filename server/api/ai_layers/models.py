@@ -47,6 +47,11 @@ class LanguageModel(models.Model):
     pricing = models.JSONField(default=default_pricing)
     is_reasoning_model = models.BooleanField(default=False)
     reasoning_levels = models.JSONField(default=default_reasoning_levels, blank=True)
+    context_window = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Published context window, in tokens.",
+    )
     lists = models.ManyToManyField(
         "LanguageModelList",
         through="LanguageModelListMembership",
