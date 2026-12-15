@@ -3301,7 +3301,11 @@ export const cancelAgentTask = async (conversationId: string) => {
 };
 
 export const getAgentTaskStatus = async (conversationId: string) => {
-  return makeAuthenticatedRequest<{ conversation_id: string; active: boolean }>(
+  return makeAuthenticatedRequest<{
+    conversation_id: string;
+    active: boolean;
+    compacting?: boolean;
+  }>(
     "GET",
     `/v1/ai_layers/agent-task/status/?conversation_id=${encodeURIComponent(conversationId)}`,
   );

@@ -1233,11 +1233,14 @@ def agent_task_status(request):
     if access_error:
         return access_error
 
+    from api.ai_layers.conversation_compaction import is_compacting
+
     active = is_agent_task_active_for_conversation(conversation)
     return JsonResponse(
         {
             "conversation_id": str(conversation.id),
             "active": active,
+            "compacting": is_compacting(conversation.id),
         },
         status=200,
     )

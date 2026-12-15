@@ -123,6 +123,16 @@ class Conversation(models.Model):
     )
     background_image_src = models.TextField(blank=True, null=True)
     summary = models.TextField(blank=True, null=True, help_text="Resumen de la conversación generado por la IA")
+    compaction_note = models.TextField(
+        blank=True,
+        default="",
+        help_text="Folded record of messages older than the live tail. Empty until the first compaction.",
+    )
+    compacted_through_message_id = models.PositiveBigIntegerField(
+        null=True,
+        blank=True,
+        help_text="Last message id included in compaction_note.",
+    )
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="active")
     last_message_at = models.DateTimeField(null=True, blank=True)
     archived_at = models.DateTimeField(null=True, blank=True)

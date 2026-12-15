@@ -257,6 +257,7 @@ const ChatWidget: React.FC<ChatWidgetProps> = ({
         agent_name?: string;
         total?: number;
         index?: number;
+        waiting?: boolean;
       };
     }) => {
       const data = raw?.message;
@@ -298,6 +299,22 @@ const ChatWidget: React.FC<ChatWidgetProps> = ({
             `Tool completed: ${data.tool_name || "..."}`,
             true
           );
+          break;
+        case "compacting":
+          if (data.waiting) {
+            applyStatus(
+              "Compacting the conversation. The assistant will continue when this finishes.",
+              false
+            );
+          }
+          break;
+        case "compaction_failed":
+          if (data.waiting) {
+            applyStatus(
+              "Couldn't compact the conversation. Continuing with the current context.",
+              false
+            );
+          }
           break;
         case "loop_start":
         case "iteration_start":

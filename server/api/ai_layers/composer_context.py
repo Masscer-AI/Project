@@ -434,10 +434,10 @@ def build_composer_turns(
     multiagentic_modality: str,
 ) -> list[ComposerTurn]:
     from api.ai_layers.access import accessible_agents_qs
+    from api.ai_layers.conversation_compaction import history_for_model
     from api.ai_layers.tasks import (
         _agent_loop_provider_from_llm,
         _build_agent_loop_inputs,
-        _serialize_prev_messages,
     )
     from api.ai_layers.tools import resolve_tools
     from api.messaging.models import Message
@@ -448,7 +448,7 @@ def build_composer_turns(
         .values_list("id", flat=True)
         .first()
     )
-    history = _serialize_prev_messages(
+    history = history_for_model(
         conversation,
         (last_id or 0) + 1,
         user_id=user.id,

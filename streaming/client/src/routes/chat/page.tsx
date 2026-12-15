@@ -12,7 +12,7 @@ import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { TVersion } from "../../types";
 import { ConversationHeaderActions } from "../../components/ConversationActions/ConversationHeaderActions";
-import { ActionIcon } from "@mantine/core";
+import { ActionIcon, Group, Loader, Text } from "@mantine/core";
 import { IconArrowDown } from "@tabler/icons-react";
 import {
   linkMessageAttachment,
@@ -141,6 +141,9 @@ export default function ChatView() {
   const chatMessageContainerRef = useRef<HTMLDivElement>(null);
   const timeoutRef = useRef<number | null>(null);
   const [showScrollToEnd, setShowScrollToEnd] = useState(false);
+  const [compactionNotice, setCompactionNotice] = useState<
+    "background" | "failed" | null
+  >(null);
 
   useEffect(() => {
     setUser(loaderData.user);
@@ -190,6 +193,29 @@ export default function ChatView() {
       const data = raw?.message;
       const convId = conversationId;
       if (!data || !convId || data.conversation_id !== convId) return;
+      if (data.type === "compacting") {
+        if ((data as { waiting?: boolean }).waiting) {
+          setCompactionNotice(null);
+        } else {
+          setCompactionNotice("background");
+        }
+        return;
+      }
+      if (data.type === "compacted") {
+        setCompactionNotice(null);
+        return;
+      }
+      if (data.type === "compaction_failed") {
+        if ((data as { waiting?: boolean }).waiting) {
+          setCompactionNotice(null);
+          return;
+        }
+        setCompactionNotice("failed");
+        window.setTimeout(() => {
+          setCompactionNotice((current) => (current === "failed" ? null : current));
+        }, 6000);
+        return;
+      }
       if (data.type === "agent_version_ready" && data.version) {
         console.debug(
           "[agent-task] agent_version_ready (does not clear stop)",
@@ -277,19 +303,31 @@ export default function ChatView() {
   useEffect(() => {
     if (!conversationId) return;
     let cancelled = false;
+    setCompactionNotice(null);
 
     void (async () => {
       try {
         const res = await getAgentTaskStatus(conversationId);
-        if (cancelled || !res.active) return;
+        if (cancelled) return;
         const currentId = useStore.getState().conversation?.id;
         if (currentId && currentId !== conversationId) return;
+        if (!res.active && res.compacting) {
+          setCompactionNotice("background");
+          return;
+        }
+        if (!res.active) return;
         if (isAgentTaskTrackedHere(conversationId)) return;
 
         console.debug("[agent-task] resume active task after load", {
           conversationId,
+          compacting: res.compacting,
         });
-        setAgentTaskStatus(t("agent-processing"), conversationId);
+        setAgentTaskStatus(
+          res.compacting
+            ? t("conversation-compacting-waiting")
+            : t("agent-processing"),
+          conversationId
+        );
         setMessages((prev) => messagesWithWorkingPlaceholder(prev));
         requestAnimationFrame(() => {
           requestAnimationFrame(() => scrollChat());
@@ -305,7 +343,7 @@ export default function ChatView() {
     return () => {
       cancelled = true;
     };
-  }, [conversationId, setAgentTaskStatus, t]);
+  }, [conversationId, setAgentTaskStatus, t, setCompactionNotice]);
 
   useEffect(() => {
     const container = chatMessageContainerRef.current;
@@ -907,6 +945,16 @@ export default function ChatView() {
           </ActionIcon>
         )}
         <div className="shrink-0 min-w-0 w-full">
+          {compactionNotice && (
+            <Group gap="xs" px="md" pb={4} wrap="nowrap">
+              <Loader size="xs" color="violet" />
+              <Text size="xs" c="dimmed">
+                {compactionNotice === "failed"
+                  ? t("conversation-compacting-failed")
+                  : t("conversation-compacting-background")}
+              </Text>
+            </Group>
+          )}
           <ChatInput
             handleSendMessage={handleSendMessage}
             initialInput={

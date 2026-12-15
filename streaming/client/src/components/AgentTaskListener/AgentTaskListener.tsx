@@ -181,6 +181,16 @@ export const AgentTaskListener = () => {
             true
           );
           break;
+        case "compacting":
+          if (agentEvent.waiting) {
+            applyStatus(t("conversation-compacting-waiting"), false);
+          }
+          break;
+        case "compaction_failed":
+          if (agentEvent.waiting) {
+            applyStatus(t("conversation-compacting-failed"), false);
+          }
+          break;
         case "loop_start":
         case "iteration_start":
           applyStatus(t("agent-processing"), false);

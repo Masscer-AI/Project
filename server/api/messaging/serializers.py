@@ -76,6 +76,8 @@ class ConversationSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         data["user_id"] = instance.user_id if instance.user_id else None
         data["user_username"] = instance.user.username if instance.user else None
+        data.pop("compaction_note", None)
+        data.pop("compacted_through_message_id", None)
         return data
 
     def get_active_takeover(self, obj):
@@ -157,6 +159,8 @@ class BigConversationSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         data["user_id"] = instance.user_id if instance.user_id else None
         data["user_username"] = instance.user.username if instance.user else None
+        data.pop("compaction_note", None)
+        data.pop("compacted_through_message_id", None)
         return data
 
     def get_active_takeover(self, obj):

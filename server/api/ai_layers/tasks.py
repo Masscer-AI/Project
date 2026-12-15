@@ -1403,7 +1403,56 @@ def conversation_agent_task(
         assistant_message_id = None
         task_return_attachments: list[dict] = []
 
-        prev_messages = _serialize_prev_messages(
+        if not _is_handoff_continuation:
+            from django.contrib.auth.models import User as DjangoUser
+            from django.core.cache import cache
+
+            from api.ai_layers.conversation_compaction import ensure_before_turn
+
+            compaction_user = None
+            if actor_user_id:
+                compaction_user = DjangoUser.objects.filter(pk=actor_user_id).first()
+            if compaction_user is None:
+                compaction_user = conversation.user
+            compaction_outcome = ensure_before_turn(
+                conversation,
+                user=compaction_user,
+                agent_slugs=agent_slugs,
+                notify_route_id=notification_route_id,
+                client_datetime=client_datetime,
+                multiagentic_modality=multiagentic_modality,
+                is_cancelled=lambda: cache.get(f"cancel_task_{conversation_id}") is not None,
+            )
+            if compaction_outcome == "cancelled":
+                from api.ai_layers.agent_task_helpers import clear_agent_task_active
+
+                clear_agent_task_active(conversation_id)
+                emit_finished(
+                    {
+                        "output": "Generation stopped by user.",
+                        "message_id": None,
+                        "versions": [],
+                        "attachments": [],
+                        "iterations": 0,
+                        "tool_calls_count": 0,
+                        "next_agent_slug": None,
+                        "status": "cancelled",
+                    }
+                )
+                return {
+                    "status": "cancelled",
+                    "output": "Generation stopped by user.",
+                    "message_id": None,
+                    "versions": [],
+                    "attachments": [],
+                    "iterations": 0,
+                    "tool_calls_count": 0,
+                }
+            conversation.refresh_from_db()
+
+        from api.ai_layers.conversation_compaction import history_for_model
+
+        prev_messages = history_for_model(
             conversation,
             user_message.id,
             user_id=actor_user_id or conversation.user_id,
@@ -2830,6 +2879,25 @@ def conversation_agent_task(
             conversation_id, len(versions), total_iterations, total_tool_calls,
         )
 
+        from django.contrib.auth.models import User as DjangoUser
+
+        from api.ai_layers.conversation_compaction import enqueue_after_turn
+
+        compaction_user = None
+        if actor_user_id:
+            compaction_user = DjangoUser.objects.filter(pk=actor_user_id).first()
+        if compaction_user is None:
+            compaction_user = conversation.user
+        enqueue_after_turn(
+            conversation,
+            user=compaction_user,
+            agent_slugs=agent_slugs,
+            notify_route_id=notification_route_id,
+            client_datetime=client_datetime,
+            multiagentic_modality=multiagentic_modality,
+            user_id=actor_user_id,
+        )
+
         return {
             "status": "completed",
             "output": primary_text,
@@ -2887,3 +2955,4 @@ def conversation_agent_task(
 
 from api.ai_layers.platform_assistant_task import platform_assistant_task  # noqa: F401
 from api.ai_layers.compliance_assistant_task import compliance_assistant_task  # noqa: F401
+from api.ai_layers.conversation_compaction import compact_conversation_task  # noqa: F401
