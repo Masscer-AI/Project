@@ -5,6 +5,9 @@ set -o errexit
 PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$PROJECT_ROOT"
 
+# Prevent Git Bash from converting POSIX paths to Windows paths in Docker args
+export MSYS_NO_PATHCONV=1
+
 # Function to show usage
 usage() {
     echo "Usage: $0 -u <username> -p <password> -d <database_name> [-e <postgres_port>]"

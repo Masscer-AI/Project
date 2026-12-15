@@ -5,6 +5,16 @@ from api.compliance.cfdi.views import (
     PLDEntityCfdiBatchView,
     PLDEntityCfdiOperationsView,
 )
+from api.compliance.thresholds.views import (
+    PLDActEvidenceView,
+    PLDActListView,
+    PLDBankMovementConfirmView,
+    PLDBankMovementView,
+    PLDProfileView,
+    PLDThresholdReportView,
+    PLDThresholdReviewView,
+    PLDThresholdView,
+)
 from api.compliance.views import (
     MyPLDExpedientDetailView,
     MyPLDExpedientDocumentDetailView,
@@ -55,6 +65,46 @@ urlpatterns = [
         "entities/<uuid:entity_id>/cfdi-batches/",
         PLDEntityCfdiBatchView.as_view(),
         name="pld_entity_cfdi_batches",
+    ),
+    path(
+        "entities/<uuid:entity_id>/thresholds/",
+        PLDThresholdView.as_view(),
+        name="pld_entity_thresholds",
+    ),
+    path(
+        "entities/<uuid:entity_id>/thresholds/report/",
+        PLDThresholdReportView.as_view(),
+        name="pld_entity_threshold_report",
+    ),
+    path(
+        "entities/<uuid:entity_id>/acts/",
+        PLDActListView.as_view(),
+        name="pld_entity_acts",
+    ),
+    path(
+        "entities/<uuid:entity_id>/acts/<uuid:act_id>/evidence/",
+        PLDActEvidenceView.as_view(),
+        name="pld_entity_act_evidence",
+    ),
+    path(
+        "entities/<uuid:entity_id>/threshold-profile/",
+        PLDProfileView.as_view(),
+        name="pld_entity_threshold_profile",
+    ),
+    path(
+        "entities/<uuid:entity_id>/bank-movements/",
+        PLDBankMovementView.as_view(),
+        name="pld_entity_bank_movements",
+    ),
+    path(
+        "entities/<uuid:entity_id>/bank-movements/<uuid:movement_id>/confirm/",
+        PLDBankMovementConfirmView.as_view(),
+        name="pld_entity_bank_movement_confirm",
+    ),
+    path(
+        "entities/<uuid:entity_id>/threshold-reviews/",
+        PLDThresholdReviewView.as_view(),
+        name="pld_entity_threshold_reviews",
     ),
     path(
         "entities/<uuid:entity_id>/documents/<uuid:document_id>/",

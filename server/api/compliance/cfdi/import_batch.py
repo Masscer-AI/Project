@@ -125,6 +125,12 @@ def import_cfdi_batch(batch_id: str) -> None:
     )
 
 
+def _plain(value) -> str | None:
+    if value is None:
+        return None
+    return format(value, "f")
+
+
 def _store_voucher(batch: PLDCfdiBatch, parsed) -> None:
     with transaction.atomic():
         existing = (
@@ -160,5 +166,22 @@ def _store_voucher(batch: PLDCfdiBatch, parsed) -> None:
             issuer_name=parsed.issuer_name,
             receiver_rfc=parsed.receiver_rfc,
             receiver_name=parsed.receiver_name,
+            concept_base=parsed.concept_base,
+            transferred_tax=parsed.transferred_tax,
+            forma_pago=parsed.forma_pago,
+            metodo_pago=parsed.metodo_pago,
+            exchange_rate=parsed.exchange_rate,
+            payment_applications=[
+                {
+                    "related_uuid": item.related_uuid,
+                    "amount": _plain(item.amount),
+                    "equivalence": _plain(item.equivalence),
+                    "exchange_rate": _plain(item.exchange_rate),
+                    "payment_currency": item.payment_currency,
+                    "document_currency": item.document_currency,
+                    "fiscal_mxn": _plain(item.fiscal_mxn),
+                }
+                for item in parsed.payment_applications
+            ],
         )
         batch.accepted_count += 1

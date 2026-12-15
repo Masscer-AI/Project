@@ -43,7 +43,9 @@ class Transcriptions(View):
 
     def get(self, request):
         user = request.user
-        transcription_jobs = TranscriptionJob.objects.filter(user=user)
+        transcription_jobs = TranscriptionJob.objects.filter(user=user).order_by(
+            "-created_at", "-id"
+        )
         serializer = TranscriptionJobSerializer(transcription_jobs, many=True)
         return JsonResponse(serializer.data, safe=False)
 

@@ -24,6 +24,17 @@ STORED_TYPES = {"I", "E", "P", "N", "T"}
 
 
 @dataclass(frozen=True)
+class PaymentApplication:
+    related_uuid: str
+    amount: Decimal | None
+    equivalence: Decimal | None
+    exchange_rate: Decimal | None
+    payment_currency: str
+    document_currency: str
+    fiscal_mxn: Decimal | None
+
+
+@dataclass(frozen=True)
 class ParsedCfdi:
     uuid: str
     voucher_type: str
@@ -36,6 +47,12 @@ class ParsedCfdi:
     issuer_name: str
     receiver_rfc: str
     receiver_name: str
+    concept_base: Decimal | None = None
+    transferred_tax: Decimal | None = None
+    forma_pago: str = ""
+    metodo_pago: str = ""
+    exchange_rate: Decimal | None = None
+    payment_applications: tuple[PaymentApplication, ...] = ()
 
 
 def normalize_rfc(value: str) -> str:
@@ -56,6 +73,88 @@ def _decimal(value: str | None) -> Decimal:
         return Decimal(text).quantize(Decimal("0.01"))
     except InvalidOperation as exc:
         raise ValueError("invalid-amount") from exc
+
+
+def _optional_decimal(value: str | None) -> Decimal | None:
+    text = (value or "").strip()
+    if not text:
+        return None
+    try:
+        return Decimal(text)
+    except InvalidOperation as exc:
+        raise ValueError("invalid-amount") from exc
+
+
+def _money(value: Decimal) -> Decimal:
+    return value.quantize(Decimal("0.01"))
+
+
+def _concept_base(root) -> Decimal | None:
+    concepts = root.findall("cfdi:Conceptos/cfdi:Concepto", NS)
+    if not concepts:
+        return None
+    total = Decimal("0")
+    for concept in concepts:
+        total += _decimal(concept.get("Importe")) - _decimal(concept.get("Descuento"))
+    return _money(total)
+
+
+def _transferred_tax(root) -> Decimal | None:
+    impuestos = root.find("cfdi:Impuestos", NS)
+    if impuestos is None:
+        return None
+    holder = impuestos.find("cfdi:Traslados", NS)
+    if holder is None:
+        return None
+    lines = holder.findall("cfdi:Traslado", NS)
+    if not lines:
+        return None
+    return _money(sum((_decimal(line.get("Importe")) for line in lines), Decimal("0")))
+
+
+def _payment_applications(root) -> tuple[PaymentApplication, ...]:
+    applications = []
+    for payment in root.findall(".//pago20:Pago", NS):
+        payment_currency = (payment.get("MonedaP") or "").strip().upper()
+        payment_rate = _optional_decimal(payment.get("TipoCambioP"))
+        for related in payment.findall("pago20:DoctoRelacionado", NS):
+            document_currency = (related.get("MonedaDR") or "").strip().upper()
+            amount = _optional_decimal(related.get("ImpPagado"))
+            equivalence = _optional_decimal(related.get("EquivalenciaDR"))
+            applications.append(
+                PaymentApplication(
+                    related_uuid=(related.get("IdDocumento") or "").strip().strip("{}").upper(),
+                    amount=_money(amount) if amount is not None else None,
+                    equivalence=equivalence,
+                    exchange_rate=payment_rate,
+                    payment_currency=payment_currency,
+                    document_currency=document_currency,
+                    fiscal_mxn=_fiscal_mxn(
+                        amount,
+                        equivalence,
+                        payment_rate,
+                        payment_currency,
+                        document_currency,
+                    ),
+                )
+            )
+    return tuple(applications)
+
+
+def _fiscal_mxn(amount, equivalence, payment_rate, payment_currency, document_currency):
+    if amount is None:
+        return None
+    if payment_currency and document_currency and payment_currency == document_currency:
+        equivalence = Decimal("1")
+    elif equivalence is None:
+        return None
+    if payment_currency == "MXN":
+        payment_rate = Decimal("1")
+    elif payment_rate is None:
+        return None
+    if equivalence == 0:
+        return None
+    return _money((amount / equivalence) * payment_rate)
 
 
 def _issued_at(value: str | None) -> datetime | None:
@@ -112,6 +211,7 @@ def parse_cfdi(data: bytes) -> ParsedCfdi:
         if currencies:
             currency = currencies.pop()
 
+    exchange_rate = _optional_decimal(root.get("TipoCambio"))
     return ParsedCfdi(
         uuid=uuid,
         voucher_type=voucher_type,
@@ -124,6 +224,12 @@ def parse_cfdi(data: bytes) -> ParsedCfdi:
         issuer_name=(emisor.get("Nombre") or "").strip()[:300],
         receiver_rfc=receiver_rfc,
         receiver_name=(receptor.get("Nombre") or "").strip()[:300],
+        concept_base=_concept_base(root),
+        transferred_tax=_transferred_tax(root),
+        forma_pago=(root.get("FormaPago") or "").strip()[:8],
+        metodo_pago=(root.get("MetodoPago") or "").strip()[:8],
+        exchange_rate=exchange_rate,
+        payment_applications=_payment_applications(root),
     )
 
 

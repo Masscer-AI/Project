@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Git Bash rewrites "host:/container" into a folder name like "server;C".
+# Disable that rewrite for this docker process only.
+MSYS_NO_PATHCONV=1 exec docker.exe "$@"

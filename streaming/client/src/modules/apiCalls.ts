@@ -2700,7 +2700,7 @@ export const startPldEntityRun = async (entityId: string) => {
   );
 };
 
-const downloadPldFile = async (path: string, filename: string) => {
+export const downloadPldFile = async (path: string, filename: string) => {
   const { token, tokenType } = getToken(false);
   const response = await fetch(`${API_URL}/v1/compliance/${path}`, {
     headers: { Authorization: `${tokenType} ${token}` },
@@ -2931,6 +2931,130 @@ export const uploadMyPldCfdiBatch = async (entityId: string, file: File) => {
     body
   );
 };
+
+export type TPldFinding = {
+  code: string;
+  state: string;
+  amount: string | null;
+  limit: string | null;
+  uma: string | null;
+  umas: number | null;
+};
+
+export type TPldThresholds = {
+  catalog: { version: string; status: string; cutoff: string };
+  activities: { code: string; label: string }[];
+  profile: { status: string; months: { month: string; total: string; over: boolean }[] };
+  beneficial_owner: { status: string; names: string[] };
+  acts: {
+    id: string;
+    activity: string;
+    legal_date: string;
+    base_mxn: string | null;
+    vat_mxn: string | null;
+    instrument: string;
+    findings: TPldFinding[];
+    evidence: { id: string; kind: string; filename: string }[];
+  }[];
+  movements: {
+    id: string;
+    booked_on: string;
+    direction: string;
+    amount: string;
+    currency: string;
+    reference: string;
+    match_status: string;
+    act_id: string | null;
+  }[];
+  reviews: {
+    id: string;
+    act_id: string | null;
+    finding_code: string;
+    note: string;
+    catalog_version: string;
+    reviewer: string;
+  }[];
+};
+
+export const getPldThresholds = async (entityId: string) => {
+  return makeAuthenticatedRequest<TPldThresholds>(
+    "GET",
+    `/v1/compliance/entities/${entityId}/thresholds/`
+  );
+};
+
+export const createPldAct = async (
+  entityId: string,
+  payload: {
+    activity: string;
+    legal_date: string;
+    base_mxn?: string;
+    vat_mxn?: string;
+    instrument: string;
+  }
+) => {
+  return makeAuthenticatedRequest<TPldThresholds>(
+    "POST",
+    `/v1/compliance/entities/${entityId}/acts/`,
+    payload
+  );
+};
+
+export const savePldMonthlyProfile = async (entityId: string, declaredMonthlyMxn: string) => {
+  return makeAuthenticatedRequest<TPldThresholds>(
+    "POST",
+    `/v1/compliance/entities/${entityId}/threshold-profile/`,
+    { declared_monthly_mxn: declaredMonthlyMxn }
+  );
+};
+
+export const uploadPldBankCsv = async (entityId: string, file: File) => {
+  const body = new FormData();
+  body.append("file", file);
+  return makeAuthenticatedRequest<TPldThresholds>(
+    "POST",
+    `/v1/compliance/entities/${entityId}/bank-movements/`,
+    body
+  );
+};
+
+export const confirmPldBankMovement = async (entityId: string, movementId: string) => {
+  return makeAuthenticatedRequest<TPldThresholds>(
+    "POST",
+    `/v1/compliance/entities/${entityId}/bank-movements/${movementId}/confirm/`,
+    {}
+  );
+};
+
+export const uploadPldActEvidence = async (
+  entityId: string,
+  actId: string,
+  kind: string,
+  file: File
+) => {
+  const body = new FormData();
+  body.append("kind", kind);
+  body.append("file", file);
+  return makeAuthenticatedRequest<TPldThresholds>(
+    "POST",
+    `/v1/compliance/entities/${entityId}/acts/${actId}/evidence/`,
+    body
+  );
+};
+
+export const savePldThresholdReview = async (
+  entityId: string,
+  payload: { act_id: string; finding_code: string; note: string }
+) => {
+  return makeAuthenticatedRequest<TPldThresholds>(
+    "POST",
+    `/v1/compliance/entities/${entityId}/threshold-reviews/`,
+    payload
+  );
+};
+
+export const downloadPldThresholdReport = async (entityId: string) =>
+  downloadPldFile(`entities/${entityId}/thresholds/report/`, "reporte-pld.txt");
 
 export const skipMyPldOperations = async (entityId: string) => {
   return makeAuthenticatedRequest<TMyPldExpedient>(

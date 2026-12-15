@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { AppPage } from "../../components/AppPage/AppPage";
 import { watchlistLabel } from "../pld/expediente/watchlistLabels";
 import { PldOperationsCard } from "./PldOperationsCard";
+import { PldThresholdsCard } from "./PldThresholdsCard";
 import {
   Badge,
   Box,
@@ -932,6 +933,7 @@ export default function ComplianceHubPage() {
               {selected.relationship ? (
                 <PldOperationsCard entityId={selected.id} mode="org" />
               ) : null}
+              {selected.relationship ? <PldThresholdsCard entityId={selected.id} /> : null}
               {selected.relationship ? (
                 <Group>
                   <Button

@@ -803,6 +803,18 @@ class PLDCfdiVoucher(models.Model):
     issuer_name = models.CharField(max_length=300, blank=True, default="")
     receiver_rfc = models.CharField(max_length=13, blank=True, default="")
     receiver_name = models.CharField(max_length=300, blank=True, default="")
+    concept_base = models.DecimalField(
+        max_digits=18, decimal_places=2, null=True, blank=True
+    )
+    transferred_tax = models.DecimalField(
+        max_digits=18, decimal_places=2, null=True, blank=True
+    )
+    forma_pago = models.CharField(max_length=8, blank=True, default="")
+    metodo_pago = models.CharField(max_length=8, blank=True, default="")
+    exchange_rate = models.DecimalField(
+        max_digits=18, decimal_places=6, null=True, blank=True
+    )
+    payment_applications = models.JSONField(default=list, blank=True)
     conflict = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -823,6 +835,207 @@ class PLDCfdiVoucher(models.Model):
 
     def __str__(self):
         return f"PLDCfdiVoucher({self.uuid}, {self.voucher_type})"
+
+
+def pld_act_evidence_upload_to(instance, filename):
+    import os
+
+    ext = os.path.splitext(filename)[1].lower()[:12] or ".bin"
+    return f"pld_act_evidence/{instance.act_id}/{uuid.uuid4()}{ext}"
+
+
+class PLDAct(models.Model):
+    """One vulnerable act. Invoices and payments hang off it and are not added to it."""
+
+    class Activity(models.TextChoices):
+        VEHICLES = "VIII", "Comercialización de vehículos"
+        REAL_ESTATE = "V", "Inmuebles"
+        RENT = "XV", "Uso o goce de inmuebles"
+
+    class Instrument(models.TextChoices):
+        SPEI = "spei", "SPEI"
+        CASH = "cash", "Efectivo"
+        OTHER = "other", "Otro"
+        UNKNOWN = "unknown", "Sin instrumento"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(
+        "authenticate.Organization",
+        on_delete=models.CASCADE,
+        related_name="pld_acts",
+    )
+    entity = models.ForeignKey(
+        PLDEntity,
+        on_delete=models.CASCADE,
+        related_name="acts",
+    )
+    voucher = models.ForeignKey(
+        PLDCfdiVoucher,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="acts",
+    )
+    activity = models.CharField(max_length=8, choices=Activity.choices)
+    legal_date = models.DateField()
+    base_mxn = models.DecimalField(
+        max_digits=18, decimal_places=2, null=True, blank=True
+    )
+    vat_mxn = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    instrument = models.CharField(
+        max_length=16,
+        choices=Instrument.choices,
+        default=Instrument.UNKNOWN,
+    )
+    note = models.CharField(max_length=300, blank=True, default="")
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="pld_acts",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "PLD act"
+        verbose_name_plural = "PLD acts"
+        ordering = ["legal_date", "created_at"]
+        indexes = [
+            models.Index(fields=["organization", "entity", "legal_date"]),
+        ]
+
+    def __str__(self):
+        return f"PLDAct({self.activity}, {self.legal_date})"
+
+
+class PLDActEvidence(models.Model):
+    class Kind(models.TextChoices):
+        CONTRACT = "contract", "Contrato"
+        XML = "xml", "XML"
+        TRANSFER = "transfer", "Comprobante de transferencia"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    act = models.ForeignKey(PLDAct, on_delete=models.CASCADE, related_name="evidence")
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    file = models.FileField(upload_to=pld_act_evidence_upload_to)
+    original_filename = models.CharField(max_length=255, blank=True, default="")
+    uploaded_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="pld_act_evidence",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "PLD act evidence"
+        ordering = ["created_at"]
+
+
+class PLDBankMovement(models.Model):
+    class Direction(models.TextChoices):
+        CREDIT = "credit", "Abono"
+        DEBIT = "debit", "Cargo"
+
+    class MatchStatus(models.TextChoices):
+        UNMATCHED = "unmatched", "Sin coincidencia"
+        AMBIGUOUS = "ambiguous", "Varias coincidencias"
+        PROPOSED = "proposed", "Propuesta"
+        CONFIRMED = "confirmed", "Confirmada"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(
+        "authenticate.Organization",
+        on_delete=models.CASCADE,
+        related_name="pld_bank_movements",
+    )
+    entity = models.ForeignKey(
+        PLDEntity,
+        on_delete=models.CASCADE,
+        related_name="bank_movements",
+    )
+    booked_on = models.DateField()
+    direction = models.CharField(max_length=8, choices=Direction.choices)
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    currency = models.CharField(max_length=8, default="MXN")
+    reference = models.CharField(max_length=120, blank=True, default="")
+    match_status = models.CharField(
+        max_length=16,
+        choices=MatchStatus.choices,
+        default=MatchStatus.UNMATCHED,
+    )
+    voucher = models.ForeignKey(
+        PLDCfdiVoucher,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="bank_movements",
+    )
+    act = models.ForeignKey(
+        PLDAct,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="bank_movements",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "PLD bank movement"
+        ordering = ["booked_on", "created_at"]
+        indexes = [
+            models.Index(fields=["organization", "entity", "booked_on"]),
+        ]
+
+
+class PLDTransactionalProfile(models.Model):
+    entity = models.OneToOneField(
+        PLDEntity,
+        on_delete=models.CASCADE,
+        related_name="transactional_profile",
+    )
+    declared_monthly_mxn = models.DecimalField(
+        max_digits=18, decimal_places=2, null=True, blank=True
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PLDThresholdReview(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(
+        "authenticate.Organization",
+        on_delete=models.CASCADE,
+        related_name="pld_threshold_reviews",
+    )
+    entity = models.ForeignKey(
+        PLDEntity,
+        on_delete=models.CASCADE,
+        related_name="threshold_reviews",
+    )
+    act = models.ForeignKey(
+        PLDAct,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="reviews",
+    )
+    finding_code = models.CharField(max_length=40)
+    note = models.CharField(max_length=500, blank=True, default="")
+    catalog_version = models.CharField(max_length=40)
+    reviewer = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="pld_threshold_reviews",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
 
 
 class WatchlistListSlug(models.TextChoices):

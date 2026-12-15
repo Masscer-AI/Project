@@ -1,0 +1,18 @@
+---
+description: From Git Bash, disable path rewriting only on the docker command so volume mounts do not create server;C folders.
+alwaysApply: true
+---
+
+# Docker from Git Bash
+
+Git Bash rewrites a Docker mount like `server:/app` into a host folder named `server;C`.
+
+When you run `docker` yourself from Git Bash, prefix that one command:
+
+```bash
+MSYS_NO_PATHCONV=1 docker ...
+```
+
+Do not `export MSYS_NO_PATHCONV`. Do not set it in the user environment. Other Windows programs need Git Bash path rewriting.
+
+`./taskfile.sh` already sets the variable inside the scripts that call Docker. `docker restart` does not need it.
