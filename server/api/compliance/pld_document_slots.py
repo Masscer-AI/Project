@@ -97,6 +97,7 @@ def document_slots_for_entity(entity) -> list[dict]:
         slots = [
             _slot("acta_constitutiva", "acta_constitutiva", required=True),
             _slot("constancia_fiscal", "constancia_fiscal", required=True),
+            _slot("opinion_32d", "opinion_32d", required=True),
             _slot("comprobante_domicilio", "comprobante_domicilio", required=True),
             _slot("id_representante", "id_representante", required=True),
             _slot("curp_representante", "curp_representante", required=True),
@@ -122,6 +123,7 @@ def document_slots_for_entity(entity) -> list[dict]:
         _slot("official_id", "official_id", required=True),
         _slot("curp", "curp", required=True),
         _slot("constancia_fiscal", "constancia_fiscal", required=True),
+        _slot("opinion_32d", "opinion_32d", required=True),
         _slot("comprobante_domicilio", "comprobante_domicilio", required=True),
         *_cfdi_slots(entity),
         _slot("acta_nacimiento", "acta_nacimiento", required=False),

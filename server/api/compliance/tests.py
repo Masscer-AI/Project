@@ -269,6 +269,7 @@ class PLDFoundationTests(TestCase):
                 "official_id",
                 "curp",
                 "constancia_fiscal",
+                "opinion_32d",
                 "comprobante_domicilio",
                 "cfdi",
                 "acta_nacimiento",

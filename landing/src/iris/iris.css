@@ -1,0 +1,730 @@
+.iris {
+  --pad: clamp(18px, 5.4vw, 114px);
+  --head: calc(72px + env(safe-area-inset-top));
+  --foot: calc(72px + env(safe-area-inset-bottom));
+  --lav: #c3a4ff;
+  --tint: #c3a4ff;
+  --line: #e4d5ff30;
+  --ease: cubic-bezier(0.19, 1, 0.22, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  color: #faf9ff;
+  background: #08070e;
+  font: 15px/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif;
+  letter-spacing: -0.015em;
+  color-scheme: dark;
+}
+
+.iris button,
+.iris a {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: none;
+}
+
+.iris button:focus-visible,
+.iris a:focus-visible {
+  outline: 2px solid #e2ceff;
+  outline-offset: 4px;
+}
+
+.iris__skip {
+  position: absolute;
+  left: 12px;
+  top: -80px;
+  z-index: 20;
+  background: #fff;
+  color: #120d1e;
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+
+.iris__skip:focus {
+  top: 12px;
+}
+
+.iris__ambient,
+.iris__wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.iris__ambient {
+  background:
+    radial-gradient(ellipse 58% 80% at 76% 34%, #48257677, transparent 82%),
+    radial-gradient(ellipse 54% 52% at 11% 95%, #2c195943, transparent),
+    linear-gradient(115deg, #090910, #080710 55%, #100e1a);
+}
+
+.iris__ambient::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.19;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.87' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23n)' opacity='.33' d='M0 0h180v180H0z'/%3E%3C/svg%3E");
+  background-size: 155px;
+}
+
+.iris__film {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.iris__reel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 46%;
+  right: 0;
+  transform: translateX(var(--mx, 0px));
+}
+
+.iris__crystal {
+  position: absolute;
+  width: min(59%, 640px);
+  height: auto;
+  top: 47%;
+  left: 50%;
+  transform: translate(-50%, -50%) perspective(900px) rotateY(-12deg) rotateZ(-6deg);
+  border: 1px solid #dbcaff44;
+  border-right: 3px double #e5dbff99;
+  border-radius: 13px;
+  background: linear-gradient(130deg, #d2c2ff21, #20172f11 36%, #b397ff26 62%, #291e49aa);
+  box-shadow: inset 0 0 60px #ac75ff20, 0 25px 100px #210f53;
+}
+
+.iris__wires {
+  z-index: 2;
+  opacity: 0.88;
+  mix-blend-mode: screen;
+}
+
+.iris__header,
+.iris__dock {
+  position: absolute;
+  z-index: 8;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding-inline: var(--pad);
+}
+
+.iris__header {
+  top: 0;
+  height: var(--head);
+  padding-top: env(safe-area-inset-top);
+  background: linear-gradient(#07060fe6, transparent);
+}
+
+.iris__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 21px;
+  letter-spacing: -0.052em;
+}
+
+.iris__brand sup {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--lav);
+  margin-left: 3px;
+}
+
+.iris__nav {
+  display: flex;
+  gap: clamp(18px, 2.6vw, 42px);
+  color: #dedbe8;
+  font-size: 14px;
+}
+
+.iris__nav button,
+.iris__nav a,
+.iris__login {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 450;
+  min-height: 40px;
+}
+
+.iris__nav button:hover,
+.iris__login:hover,
+.iris__brand:hover,
+.iris__textlink:hover {
+  color: #d3baff;
+}
+
+.iris__account {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 14px;
+}
+
+.iris__pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--line);
+  border-radius: 80px;
+  background: #b6a5e00b;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.iris__pill:hover {
+  background: #c6b1ff20;
+  border-color: #e4d5ff70;
+  color: white;
+}
+
+.iris__pill--main {
+  color: #120d1e;
+  background: linear-gradient(120deg, #fff 5%, #f2ebff 68%, #d7c6ff);
+  box-shadow: 0 0 32px #ae76ff24, inset 0 1px 2px white;
+  font-weight: 650;
+}
+
+.iris__pill--main:hover {
+  background: #dbc4ff;
+  color: #120d1e;
+  transform: translateY(-2px);
+}
+
+.iris__header .iris__pill {
+  min-height: 39px;
+  padding: 0 18px;
+}
+
+.iris__icon {
+  width: 42px;
+  min-height: 42px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 80px;
+  background: #b6a5e00b;
+}
+
+.iris__pages {
+  position: absolute;
+  z-index: 3;
+  top: var(--head);
+  right: 0;
+  bottom: var(--foot);
+  left: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #7156a688 transparent;
+  outline: none;
+}
+
+.iris__scene {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 30px var(--pad);
+}
+
+.iris__copy {
+  width: min(45vw, 760px);
+  text-shadow: 0 3px 25px #08071088;
+}
+
+.iris:not(.is-linear) .iris__copy {
+  animation: iris-rise 0.8s cubic-bezier(0.17, 0.89, 0.26, 1);
+}
+
+.iris__tag {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 23px;
+  color: var(--tint);
+  font: 500 10px/1.4 "SFMono-Regular", Consolas, monospace;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.iris__tag::before {
+  content: "";
+  width: 28px;
+  height: 1px;
+  background: currentColor;
+}
+
+.iris__title {
+  margin: 0;
+  font-size: clamp(52px, min(6vw, 10vh), 118px);
+  line-height: 0.98;
+  font-weight: 510;
+  letter-spacing: -0.066em;
+  text-wrap: balance;
+}
+
+.iris__title i,
+.iris__signature i {
+  font-family: "Iowan Old Style", Baskerville, "Times New Roman", serif;
+  font-weight: 400;
+  font-style: italic;
+  letter-spacing: -0.055em;
+  color: var(--tint);
+}
+
+.iris__signature {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 0 -0.055em;
+  font-size: clamp(64px, min(10.1vw, 17vh), 210px);
+  font-weight: 750;
+  letter-spacing: -0.078em;
+  line-height: 0.86;
+}
+
+.iris__signature strong {
+  font-weight: inherit;
+  background: linear-gradient(150deg, #fff 15%, #f8f4ff 45%, #c7b1f1 82%, #fdfbff);
+  background-clip: text;
+  color: transparent;
+  padding-right: 0.07em;
+}
+
+.iris__signature i {
+  align-self: flex-end;
+  font-size: 0.75em;
+  line-height: 0.9;
+  margin-top: -0.04em;
+  text-shadow: 0 0 45px #9264da50;
+}
+
+.iris__lede {
+  max-width: 33em;
+  margin: 22px 0 25px;
+  color: #d7d2e0;
+  font-size: clamp(16px, 1.34vw, 22px);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.iris__lede b {
+  color: #fff;
+  font-weight: 550;
+}
+
+.iris__hero .iris__lede {
+  max-width: 29em;
+}
+
+.iris__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 19px;
+}
+
+.iris__actions .iris__pill {
+  min-height: 50px;
+  padding: 0 23px;
+}
+
+.iris__textlink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 14px;
+}
+
+.iris__note {
+  display: block;
+  margin-top: 13px;
+  color: #bcb6cd;
+  font-size: 12px;
+}
+
+.iris__try {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 28px;
+  padding: 17px 0 2px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  font-size: 15px;
+  font-weight: 450;
+}
+
+.iris__try small {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--lav);
+  font: 500 10px/1.4 "SFMono-Regular", Consolas, monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.iris__sample {
+  max-width: 510px;
+  margin-bottom: 18px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: linear-gradient(118deg, #b9acdf12, #1612219c);
+  box-shadow: inset 0 1px 0 #ffffff08, 0 12px 45px #04030821;
+  backdrop-filter: blur(18px);
+}
+
+.iris__sample p {
+  margin: 10px 0 0;
+  color: #e9e5ef;
+  font-size: 15px;
+}
+
+.iris__kicker {
+  color: var(--tint);
+  font: 500 10px/1.4 "SFMono-Regular", Consolas, monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.iris__foot {
+  box-sizing: border-box;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 48px var(--pad) 56px;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(#0c0916f2, #0a0811);
+}
+
+.iris.is-linear .iris__foot {
+  min-height: auto;
+}
+
+.iris__foot-row,
+.iris__legal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+}
+
+.iris__foot-row {
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.iris__legal a,
+.iris__quiet {
+  color: #b9b2c9;
+  font-size: 14px;
+}
+
+.iris__legal a:hover,
+.iris__quiet:hover {
+  color: #fff;
+}
+
+.iris__dock {
+  bottom: 0;
+  height: var(--foot);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: linear-gradient(transparent, #07060feb 75%);
+}
+
+.iris__meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.iris__count {
+  font: 12px/1 monospace;
+  letter-spacing: 0.09em;
+}
+
+.iris__count span {
+  color: #9c94b0;
+}
+
+.iris__track {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.iris__track button {
+  position: relative;
+  width: clamp(18px, 2.2vw, 42px);
+  height: 42px;
+}
+
+.iris__track button::before,
+.iris__track button::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 2px;
+  border-radius: 2px;
+  background: #ffffff36;
+}
+
+.iris__track button::after {
+  background: var(--lav);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.5s var(--ease);
+}
+
+.iris__track button[aria-current="true"]::after,
+.iris__track button:hover::after {
+  transform: scaleX(1);
+  box-shadow: 0 0 10px #c29aff;
+}
+
+.iris__next {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #e7e1ef;
+  white-space: nowrap;
+}
+
+.iris__credit {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(var(--foot) + 4vh);
+  left: 73%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+  font: 500 10px/1.4 "SFMono-Regular", Consolas, monospace;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 8px black;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.iris__credit i {
+  width: 40px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--tint));
+  font-style: normal;
+}
+
+.iris__dialog {
+  width: min(420px, calc(100vw - 24px));
+  max-height: 88dvh;
+  padding: 8px 22px 22px;
+  color: #faf8ff;
+  background: linear-gradient(140deg, #231c36, #100e1b 55%, #181426);
+  border: 1px solid #ece1ff33;
+  border-radius: 22px;
+}
+
+.iris__dialog::backdrop {
+  background: #05040bb0;
+  backdrop-filter: blur(8px);
+}
+
+.iris__dialog-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+}
+
+.iris__dialog h2 {
+  margin: 4px 0 12px;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+
+.iris__menu-list {
+  display: grid;
+}
+
+.iris__menu-list button,
+.iris__menu-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-size: 16px;
+}
+
+.iris__menu-links {
+  display: grid;
+  margin-top: 8px;
+}
+
+.iris__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.iris.is-paused .iris__copy,
+.iris.is-linear .iris__copy {
+  animation: none;
+}
+
+.iris.is-linear .iris__scene {
+  min-height: auto;
+  padding-top: 48px;
+  padding-bottom: 48px;
+  border-bottom: 1px solid var(--line);
+}
+
+.iris.is-linear .iris__copy {
+  width: min(100%, 760px);
+  margin-inline: auto;
+  padding: 8px 0;
+}
+
+.iris.is-linear .iris__credit,
+.iris.is-linear .iris__next {
+  display: none;
+}
+
+.iris.is-linear .iris__film {
+  opacity: 0.28;
+}
+
+@keyframes iris-rise {
+  from {
+    opacity: 0.12;
+    transform: translateY(28px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@media (max-width: 1080px) {
+  .iris__nav,
+  .iris__login {
+    display: none;
+  }
+
+  .iris__copy {
+    width: 48vw;
+  }
+}
+
+@media (max-width: 760px) {
+  .iris {
+    --head: calc(62px + env(safe-area-inset-top));
+    --foot: calc(62px + env(safe-area-inset-bottom));
+    --pad: 5.1vw;
+  }
+
+  .iris__brand {
+    font-size: 17px;
+  }
+
+  .iris__brand sup {
+    display: none;
+  }
+
+  .iris__reel {
+    left: 0;
+    right: 0;
+    height: 46dvh;
+    bottom: auto;
+  }
+
+  .iris__crystal {
+    width: 68%;
+  }
+
+  .iris__credit {
+    top: 18%;
+    right: 4vw;
+    bottom: auto;
+    left: auto;
+    transform: none;
+    writing-mode: vertical-rl;
+    font-size: 9px;
+  }
+
+  .iris__scene {
+    align-items: flex-end;
+    padding-top: 28dvh;
+  }
+
+  .iris__copy {
+    width: 100%;
+  }
+
+  .iris__signature {
+    font-size: min(19vw, 11dvh);
+  }
+
+  .iris__title {
+    font-size: clamp(36px, 10vw, 58px);
+  }
+
+  .iris__lede,
+  .iris__hero .iris__lede {
+    margin: 12px 0 16px;
+    font-size: 16px;
+  }
+
+  .iris__next span {
+    display: none;
+  }
+
+  .iris__header .iris__pill {
+    padding: 0 12px;
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iris__copy {
+    animation: none;
+  }
+}

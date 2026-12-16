@@ -35,6 +35,43 @@ def _save_extraction_fields(doc, fields: list[str], document_id: str) -> bool:
         raise
 
 
+def _extract_opinion_32d(doc, document_id: str) -> None:
+    from django.utils import timezone
+
+    from api.compliance.models import PLDExpedientDocument
+    from api.compliance.opinion_32d import read_opinion_32d
+
+    try:
+        raw = doc.file.open("rb").read()
+        payload = read_opinion_32d(raw, today=timezone.localdate())
+        doc.extracted_payload = payload
+        doc.extraction_status = PLDExpedientDocument.ExtractionStatus.SUCCEEDED
+        doc.extracted_at = timezone.now()
+        doc.extraction_error = ""
+        _save_extraction_fields(
+            doc,
+            [
+                "extracted_payload",
+                "extraction_status",
+                "extracted_at",
+                "extraction_error",
+                "updated_at",
+            ],
+            document_id,
+        )
+    except Exception as exc:
+        if not PLDExpedientDocument.objects.filter(pk=document_id).exists():
+            return
+        logger.exception("32-D extraction failed for %s", document_id)
+        doc.extraction_status = PLDExpedientDocument.ExtractionStatus.FAILED
+        doc.extraction_error = public_extraction_error(exc)
+        _save_extraction_fields(
+            doc,
+            ["extraction_status", "extraction_error", "updated_at"],
+            document_id,
+        )
+
+
 @shared_task
 def extract_pld_expedient_document(document_id: str, language: str = "en"):
     from django.utils import timezone
@@ -50,6 +87,10 @@ def extract_pld_expedient_document(document_id: str, language: str = "en"):
         ).get(pk=document_id)
     except (PLDExpedientDocument.DoesNotExist, ValueError):
         logger.warning("PLD document %s not found for extraction", document_id)
+        return
+
+    if doc.document_kind == "opinion_32d":
+        _extract_opinion_32d(doc, document_id)
         return
 
     try:

@@ -13,6 +13,6 @@ When you run `docker` yourself from Git Bash, prefix that one command:
 MSYS_NO_PATHCONV=1 docker ...
 ```
 
-Do not `export MSYS_NO_PATHCONV`. Do not set it in the user environment. Other Windows programs need Git Bash path rewriting.
+Do not `export MSYS_NO_PATHCONV`. Do not set it in the user environment. Do not prepend a `docker` wrapper with direnv `PATH_add`: direnv rewrites `PATH` into `C:\...;C:\...` form, and Git Bash then loses `sed`, `dirname`, and `cygpath`. Other Windows programs need Git Bash path rewriting.
 
 `./taskfile.sh` already sets the variable inside the scripts that call Docker. `docker restart` does not need it.

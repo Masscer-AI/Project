@@ -1,0 +1,405 @@
+.house {
+  --base: #f6f3ec;
+  --fg: #291f2a;
+  --v: #623496;
+  --pad: clamp(18px, 5vw, 104px);
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  color: var(--fg);
+  background: var(--base);
+  font: 16px/1.48 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  color-scheme: light;
+}
+
+.house button,
+.house a {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  text-decoration: none;
+}
+
+.house button:focus-visible,
+.house a:focus-visible {
+  outline: 3px solid #8d4fca;
+  outline-offset: 3px;
+}
+
+.house__art,
+.house__films,
+.house__veil {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.house__art {
+  z-index: 0;
+}
+
+.house__films {
+  z-index: 1;
+  overflow: hidden;
+}
+
+.house__films video {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 57%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 60% center;
+  opacity: 0;
+  transition: opacity 0.7s ease;
+  mask-image: linear-gradient(90deg, transparent, #000 20%, #000 86%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 20%, #000 86%, transparent);
+}
+
+.house__films video.is-on {
+  opacity: 1;
+}
+
+.house__veil {
+  z-index: 1;
+  background: linear-gradient(90deg, var(--base) 0%, var(--base) 10%, transparent 70%);
+  opacity: 0.55;
+}
+
+.house__rail {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: auto;
+  scroll-snap-type: y mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  outline: none;
+}
+
+.house__rail::-webkit-scrollbar {
+  display: none;
+}
+
+.house.is-paused .house__rail,
+.house.is-reduced .house__rail {
+  scroll-behavior: auto;
+}
+
+.house__page,
+.house__end {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 100%;
+  min-height: 100svh;
+  scroll-snap-align: start;
+  padding: 108px var(--pad) 112px max(var(--pad), 8vw);
+}
+
+.house__page:has(.house__people) {
+  align-items: flex-start;
+}
+
+.house__page {
+  color: #291f2a;
+}
+
+.house__copy {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: clamp(14px, 2.4vh, 26px);
+  width: min(46vw, 760px);
+}
+
+.house__copy::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -12% -3% -12% -9%;
+  border-radius: 35%;
+  background: var(--base);
+  filter: blur(34px);
+  opacity: 0.9;
+}
+
+.house__eye {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.house__eye::before {
+  content: "";
+  width: 30px;
+  height: 1px;
+  background: currentColor;
+}
+
+.house__page h1,
+.house__page h2,
+.house__end h2 {
+  margin: 0;
+  font: 400 clamp(2.35rem, min(5.4vw, 8vh), 5.4rem) / 0.97 Georgia, "Times New Roman", serif;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+
+.house__page em,
+.house__end em {
+  color: var(--v);
+  font-style: italic;
+}
+
+.house__page p,
+.house__end p {
+  max-width: 42ch;
+  margin: 0;
+  font-size: clamp(1rem, 1.35vw, 1.28rem);
+  text-wrap: pretty;
+}
+
+.house__page[data-night] {
+  --v: #dfc4ff;
+  color: #fff9ec;
+}
+
+.house__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.house__stone,
+.house__light {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 12px 18px;
+  border-radius: 15px;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.house__stone {
+  color: white;
+  background: linear-gradient(174deg, #4b3857, #33253e 58%, #271d31);
+  box-shadow: inset 0 1px 1px #ffffff6b, 0 9px 16px -8px #190c29a0;
+}
+
+.house__light {
+  color: #302638;
+  background: linear-gradient(172deg, #fffdf7, #efe9dd);
+  box-shadow: inset 0 1px 1px #ffffff6b, 0 8px 16px -10px #190c2940;
+}
+
+.house__note {
+  color: #63566a;
+  font-size: 0.84rem;
+}
+
+.house__page[data-night] .house__note {
+  color: #e6dced;
+}
+
+.house__people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  width: min(46vw, 640px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.house__people li {
+  display: flex;
+  flex-direction: column;
+  min-width: 7.5rem;
+}
+
+.house__people b {
+  font: 400 1.2rem / 1.1 Georgia, "Times New Roman", serif;
+  letter-spacing: -0.04em;
+}
+
+.house__people span {
+  color: #63566a;
+  font-size: 0.78rem;
+}
+
+.house__page[data-night] .house__people span {
+  color: #e4d7ef;
+}
+
+.house__mast,
+.house__dock {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline: var(--pad);
+  pointer-events: none;
+}
+
+.house__mast > *,
+.house__dock > * {
+  pointer-events: auto;
+}
+
+.house__mast {
+  top: max(14px, env(safe-area-inset-top));
+}
+
+.house__brand {
+  font-weight: 760;
+  font-size: 1.15rem;
+  letter-spacing: 0.14em;
+  min-height: 44px;
+  text-shadow: 0 1px 8px var(--base);
+}
+
+.house__tools,
+.house__meter {
+  color: #302638;
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 0 8px;
+  border: 1px solid #5949612b;
+  border-radius: 15px;
+  background: #fcf9f1ea;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 5px 17px #18131f0c;
+}
+
+.house__tools button,
+.house__tools a {
+  padding: 8px 12px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.house__tools button + button,
+.house__tools button + a,
+.house__tools a + a,
+.house__tools a + button {
+  border-left: 1px solid #36254c1a;
+}
+
+.house__lang {
+  display: inline-flex;
+}
+
+.house__lang button[aria-pressed="true"] {
+  color: var(--v);
+}
+
+.house__dock {
+  bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+.house__meter {
+  gap: 10px;
+  padding-inline: 14px;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.house__bar {
+  width: clamp(48px, 9vw, 140px);
+  height: 3px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #d6ccd8;
+}
+
+.house__bar span {
+  display: block;
+  height: 100%;
+  background: #673c91;
+  transform-origin: left;
+}
+
+.house__end {
+  display: grid;
+  align-content: center;
+  background: #281f31;
+  color: white;
+}
+
+.house__end .house__copy::before {
+  display: none;
+}
+
+.house__end a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .house__page,
+  .house__end {
+    align-items: flex-end;
+    padding: clamp(180px, 38svh, 420px) var(--pad) max(96px, 12svh);
+  }
+
+  .house__copy,
+  .house__people {
+    width: 100%;
+    max-width: 640px;
+  }
+
+  .house__page h1,
+  .house__page h2,
+  .house__end h2 {
+    font-size: clamp(2.4rem, 11vw, 4.2rem);
+  }
+
+  .house__copy::before {
+    inset: -80px -20vw -40px;
+    border-radius: 0;
+    filter: none;
+    background: linear-gradient(transparent, var(--base) 28%, var(--base));
+  }
+
+  .house__films video {
+    width: 100%;
+    height: 72%;
+    object-fit: cover;
+    object-position: 50% 32%;
+    mask-image: linear-gradient(#000 62%, transparent);
+    -webkit-mask-image: linear-gradient(#000 62%, transparent);
+  }
+
+  .house__veil {
+    background: linear-gradient(var(--base), transparent 18%, transparent 52%, var(--base) 92%);
+  }
+
+  .house__wide {
+    display: none;
+  }
+
+  .house__mast {
+    top: 0;
+    padding-top: max(10px, env(safe-area-inset-top));
+    background: linear-gradient(var(--base), transparent);
+  }
+}

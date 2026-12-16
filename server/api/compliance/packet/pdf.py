@@ -5,6 +5,7 @@ from django.utils import timezone
 import fitz
 
 from api.compliance.invites import entity_display_name
+from api.compliance.opinion_32d import cover_lines
 from api.compliance.pld_document_slots import document_slots_for_entity
 
 A4 = (595, 842)
@@ -54,6 +55,20 @@ def _controllers(meta: dict) -> list[str]:
     if meta.get("is_own_controller") is True and not rows:
         rows.append("La misma persona fisica (beneficiario controlador).")
     return rows
+
+
+def _opinion_lines(entity) -> list[str]:
+    exp = entity.current_expedient()
+    if not exp:
+        return cover_lines(None)
+    for doc in exp.documents.all():
+        if doc.slot_key != "opinion_32d":
+            continue
+        payload = doc.extracted_payload if isinstance(doc.extracted_payload, dict) else None
+        if doc.extraction_status != "succeeded" or not payload:
+            return ["Cargada, pero todavía no se pudo leer."]
+        return cover_lines(payload)
+    return cover_lines(None)
 
 
 def _document_lines(entity) -> list[str]:
@@ -256,6 +271,9 @@ def _paragraphs(entity) -> list[str]:
         "entrego para su expediente de identificacion. Al firmar, declara "
         "que la informacion es veridica y vigente, y que actuara de buena fe "
         "frente al sujeto obligado.",
+        "",
+        "OPINION DE CUMPLIMIENTO (32-D)",
+        *_opinion_lines(entity),
         "",
         "DATOS DE IDENTIFICACION",
         f"RFC: {rfc}",

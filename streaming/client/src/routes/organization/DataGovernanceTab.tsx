@@ -17,6 +17,7 @@ import {
   Title,
 } from "@mantine/core";
 import { IconDownload, IconPackageExport } from "@tabler/icons-react";
+import { FunctionHelp } from "../../components/FunctionHelp/FunctionHelp";
 import {
   createDataExportJob,
   downloadDataExport,
@@ -254,9 +255,31 @@ export function DataGovernanceTab({ organizationId }: Props) {
       />
 
       <Card withBorder p="lg">
-        <Title order={4} mb="xs">
-          {t("data-governance-anonymization-title")}
-        </Title>
+        <Group justify="space-between" align="flex-start" wrap="nowrap" mb="xs">
+          <Title order={4}>{t("data-governance-anonymization-title")}</Title>
+          <FunctionHelp
+            title={t("data-governance-anonymization-help-title")}
+            note={t("data-governance-anonymization-help-note")}
+            steps={[
+              {
+                title: t("data-governance-anonymization-help-step-1-title"),
+                detail: t("data-governance-anonymization-help-step-1-detail"),
+              },
+              {
+                title: t("data-governance-anonymization-help-step-2-title"),
+                detail: t("data-governance-anonymization-help-step-2-detail"),
+              },
+              {
+                title: t("data-governance-anonymization-help-step-3-title"),
+                detail: t("data-governance-anonymization-help-step-3-detail"),
+              },
+              {
+                title: t("data-governance-anonymization-help-step-4-title"),
+                detail: t("data-governance-anonymization-help-step-4-detail"),
+              },
+            ]}
+          />
+        </Group>
         <Text size="sm" c="dimmed" mb="md">
           {t("data-governance-anonymization-description")}
         </Text>

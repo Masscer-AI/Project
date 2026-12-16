@@ -124,7 +124,7 @@ function slotLabel(
 }
 
 const SECTION_KINDS: Record<string, string[]> = {
-  entity: ["acta_constitutiva", "constancia_fiscal"],
+  entity: ["acta_constitutiva", "constancia_fiscal", "opinion_32d"],
   address: ["comprobante_domicilio"],
   representative: ["id_representante", "curp_representante", "poder"],
   identification: ["official_id", "curp", "acta_nacimiento"],
@@ -144,7 +144,11 @@ export function slotsForIntakeSection(
     );
   }
   if (section === "entity" && !isMoral) {
-    return slots.filter((slot) => slot.document_kind === "constancia_fiscal");
+    return slots.filter(
+      (slot) =>
+        slot.document_kind === "constancia_fiscal" ||
+        slot.document_kind === "opinion_32d"
+    );
   }
   if (section === "notice") {
     return slots.filter((slot) => slot.document_kind === "cfdi");
@@ -357,15 +361,22 @@ export function PldDocumentCollection({
               )}
             </Stack>
           ) : (
-            <FileInput
-              size="sm"
-              accept={ACCEPT}
-              placeholder={t("compliance-doc-choose")}
-              leftSection={<IconUpload size={16} />}
-              disabled={busySlot === slot.slot_key}
-              value={null}
-              onChange={(file) => handleUpload(slot, file)}
-            />
+            <Stack gap={6}>
+              {slot.document_kind === "opinion_32d" ? (
+                <Text size="xs" c="dimmed">
+                  {t("compliance-doc-slot-opinion_32d-hint")}
+                </Text>
+              ) : null}
+              <FileInput
+                size="sm"
+                accept={ACCEPT}
+                placeholder={t("compliance-doc-choose")}
+                leftSection={<IconUpload size={16} />}
+                disabled={busySlot === slot.slot_key}
+                value={null}
+                onChange={(file) => handleUpload(slot, file)}
+              />
+            </Stack>
           )}
         </Stack>
       ))}
