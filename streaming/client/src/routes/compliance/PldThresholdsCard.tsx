@@ -200,7 +200,7 @@ export function PldThresholdsCard({ entityId }: { entityId: string }) {
       ))}
       <Group>
         <FileButton
-          accept=".csv,text/csv"
+          accept=".csv,.pdf,text/csv,application/pdf"
           onChange={(file) => {
             if (!file) return;
             void run(() => uploadPldBankCsv(entityId, file));
@@ -225,6 +225,9 @@ export function PldThresholdsCard({ entityId }: { entityId: string }) {
           {t("compliance-thresholds-report")}
         </Button>
       </Group>
+      <Text size="sm" c="dimmed">
+        {t("compliance-thresholds-statement-hint")}
+      </Text>
       {(data?.movements || []).map((movement) => (
         <Group key={movement.id}>
           <Text size="sm">

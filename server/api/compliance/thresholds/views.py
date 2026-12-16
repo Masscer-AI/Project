@@ -29,6 +29,7 @@ from api.compliance.thresholds.engine import CATALOG_VERSION
 from api.compliance.thresholds.match import match_movements
 from api.compliance.thresholds.payload import threshold_payload
 from api.compliance.thresholds.report import render_report
+from api.compliance.thresholds.statement_pdf import statement_rows_from_pdf
 
 
 def _org_or_404(request):
@@ -255,13 +256,21 @@ class PLDBankMovementView(View):
         uploaded = request.FILES.get("file")
         if uploaded is None:
             return JsonResponse({"error": "file-required"}, status=400)
-        try:
-            text = uploaded.read().decode("utf-8-sig")
-            rows = list(csv.DictReader(io.StringIO(text)))
-        except UnicodeDecodeError:
-            return JsonResponse({"error": "invalid-csv"}, status=400)
-        if not rows:
-            return JsonResponse({"error": "invalid-csv"}, status=400)
+        filename = (uploaded.name or "").lower()
+        raw = uploaded.read()
+        if filename.endswith(".pdf"):
+            try:
+                rows = statement_rows_from_pdf(raw)
+            except ValueError as exc:
+                return JsonResponse({"error": str(exc)}, status=400)
+        else:
+            try:
+                text = raw.decode("utf-8-sig")
+                rows = list(csv.DictReader(io.StringIO(text)))
+            except UnicodeDecodeError:
+                return JsonResponse({"error": "invalid-csv"}, status=400)
+            if not rows:
+                return JsonResponse({"error": "invalid-csv"}, status=400)
         created = []
         for row in rows:
             normalized = {

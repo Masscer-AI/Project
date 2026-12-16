@@ -259,6 +259,35 @@ class ThresholdApiTests(TestCase):
         self.assertEqual(review.status_code, 201)
         self.assertEqual(review.json()["reviews"][0]["catalog_version"], "1.0.0-candidate")
 
+    def test_a_text_statement_pdf_proposes_the_same_match(self):
+        import fitz
+
+        self.client.credentials(HTTP_AUTHORIZATION=self._auth(self.owner_token))
+        self.client.post(
+            f"/v1/compliance/entities/{self.entity.id}/acts/",
+            {
+                "activity": "VIII",
+                "legal_date": "2026-12-10",
+                "base_mxn": "740000.00",
+                "vat_mxn": "118400.00",
+                "instrument": "spei",
+            },
+            format="json",
+        )
+        document = fitz.open()
+        page = document.new_page()
+        page.insert_text((72, 72), "10/12/2026 SPEI RECIBIDO 858,400.00 ABONO")
+        payload = document.tobytes()
+        document.close()
+        uploaded = self.client.post(
+            f"/v1/compliance/entities/{self.entity.id}/bank-movements/",
+            {"file": SimpleUploadedFile("estado.pdf", payload, content_type="application/pdf")},
+        )
+        self.assertEqual(uploaded.status_code, 201, uploaded.content)
+        movement = uploaded.json()["movements"][0]
+        self.assertEqual(movement["match_status"], "proposed")
+        self.assertEqual(movement["amount"], "858400.00")
+
     def test_invitee_cannot_read_thresholds(self):
         self.client.credentials(HTTP_AUTHORIZATION=self._auth(self.invitee_token))
         response = self.client.get(f"/v1/compliance/entities/{self.entity.id}/thresholds/")
