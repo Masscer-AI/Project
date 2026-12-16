@@ -8,9 +8,12 @@ import film2 from "./films/02.mp4";
 import film3 from "./films/03.mp4";
 import film4 from "./films/04.mp4";
 import film5 from "./films/05.mp4";
+import film6 from "./films/06.mp4";
+import film7 from "./films/07.mp4";
+import film8 from "./films/08.mp4";
 import "./house.css";
 
-const FILMS = [film1, film2, film3, film4, film5];
+const FILMS = [film1, film2, film3, film4, film5, film6, film7, film8];
 
 type HouseScene = {
   eye: string;
