@@ -208,6 +208,10 @@ DATABASES = {
         conn_health_checks=True,
     )
 }
+# PgBouncer runs in transaction mode, which drops named cursors between
+# statements. Django's QuerySet.iterator() declares those cursors, and the
+# expedient pages then fail with "cursor already exists" / "cursor does not exist".
+DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
 
 AUTH_PASSWORD_VALIDATORS = [
     {
