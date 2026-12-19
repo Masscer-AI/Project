@@ -74,10 +74,4 @@ SYSTEM_ELEVENLABS_VOICES: list[dict] = [
         "provider_voice_id": "CXLJiPe2LVlW1WpSrmJp",
         "metadata": {"model_id": ELEVENLABS_DEFAULT_MODEL},
     },
-    {
-        "slug": "guillermo",
-        "name": "Guillermo",
-        "provider_voice_id": "Z6tTAlB1b2ddelfXFjrx",
-        "metadata": {"model_id": ELEVENLABS_DEFAULT_MODEL},
-    },
 ]
