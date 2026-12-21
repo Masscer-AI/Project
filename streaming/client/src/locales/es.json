@@ -548,8 +548,6 @@
   "conversation-updated": "Conversación actualizada",
   "modify-text": "Modificar texto",
   "selected-text": "Texto seleccionado",
-  "document-maker-description": "Este plugin genera un documento a partir de un bloque de código markdown. El modelo de IA puede generar un documento a partir de un bloque de código markdown. Simplemente pregunta al modal qué quieres generar.",
-  "document-maker": "Generador de documentos",
   "choose-the-name-of-your-organization": "Elige el nombre de tu organización",
   "describe-your-organization": "Describe tu organización",
   "create-organization": "Crear organización",
