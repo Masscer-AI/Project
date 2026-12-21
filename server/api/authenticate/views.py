@@ -972,6 +972,16 @@ class OrganizationView(View):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             organization.timezone = tz_val
+        if 'watermark_enabled' in payload and (is_owner or can_manage):
+            organization.watermark_enabled = payload['watermark_enabled'] in (True, 'true')
+        if 'watermark_text' in payload and (is_owner or can_manage):
+            watermark_text = (payload.get('watermark_text') or '').strip()
+            if len(watermark_text) > 80:
+                return JsonResponse(
+                    {"error": "watermark_text must be 80 characters or fewer"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            organization.watermark_text = watermark_text
         
         if delete_logo:
             print(f">>> DELETING LOGO for organization {organization_id}")
@@ -990,7 +1000,7 @@ class OrganizationView(View):
             organization.logo = None
             print(f"After setting None: organization.logo = {organization.logo}")
             
-            organization.save(update_fields=['logo', 'name', 'description', 'timezone', 'updated_at'])
+            organization.save(update_fields=['logo', 'name', 'description', 'timezone', 'watermark_enabled', 'watermark_text', 'updated_at'])
             print(f"After save: organization.logo = {organization.logo}")
             _sync_tenant_favicon(organization)
             

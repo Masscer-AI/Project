@@ -315,7 +315,19 @@ class OrganizationSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Organization
-        fields = ["id", "name", "description", "owner", "timezone", "logo", "logo_url", "created_at", "updated_at"]
+        fields = [
+            "id",
+            "name",
+            "description",
+            "owner",
+            "timezone",
+            "logo",
+            "logo_url",
+            "watermark_enabled",
+            "watermark_text",
+            "created_at",
+            "updated_at",
+        ]
         read_only_fields = ["logo_url"]
     
     def get_logo_url(self, obj):
@@ -356,6 +368,8 @@ class BigOrganizationSerializer(serializers.ModelSerializer):
             "owner",
             "timezone",
             "logo_url",
+            "watermark_enabled",
+            "watermark_text",
             "created_at",
             "updated_at",
             "credentials",

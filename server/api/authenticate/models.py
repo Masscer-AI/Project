@@ -223,6 +223,11 @@ class Organization(models.Model):
         default=False,
         help_text="When true, this organization can use the PLD / compliance hub.",
     )
+    watermark_enabled = models.BooleanField(
+        default=False,
+        help_text="When true, generated DOCX and PDF files carry the organization's logo and watermark text.",
+    )
+    watermark_text = models.CharField(max_length=80, blank=True, default="")
     language_model_list = models.ForeignKey(
         "ai_layers.LanguageModelList",
         on_delete=models.SET_NULL,

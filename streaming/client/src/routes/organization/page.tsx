@@ -409,6 +409,8 @@ export default function OrganizationPage() {
       name: "",
       description: "",
       timezone: DEFAULT_ORGANIZATION_TIMEZONE,
+      watermark_enabled: false,
+      watermark_text: "",
     },
   });
   const timezoneOptions = React.useMemo(() => getOrganizationTimezoneOptions(), []);
@@ -493,6 +495,8 @@ export default function OrganizationPage() {
         name: org.name,
         description: org.description || "",
         timezone: org.timezone || DEFAULT_ORGANIZATION_TIMEZONE,
+        watermark_enabled: Boolean(org.watermark_enabled),
+        watermark_text: org.watermark_text || "",
       });
       orgForm.resetDirty();
       setLogoFile(null);
@@ -1236,6 +1240,20 @@ export default function OrganizationPage() {
                       data={timezoneOptions}
                       {...orgForm.getInputProps("timezone")}
                     />
+                    <Switch
+                      label={t("organization-watermark")}
+                      description={t("organization-watermark-description")}
+                      {...orgForm.getInputProps("watermark_enabled", { type: "checkbox" })}
+                    />
+                    {orgForm.values.watermark_enabled && (
+                      <TextInput
+                        label={t("organization-watermark-text")}
+                        description={t("organization-watermark-text-description")}
+                        placeholder={t("organization-watermark-text-placeholder")}
+                        maxLength={80}
+                        {...orgForm.getInputProps("watermark_text")}
+                      />
+                    )}
                     <Group gap="sm">
                       <Button
                         leftSection={<IconDeviceFloppy size={16} />}
@@ -1254,6 +1272,8 @@ export default function OrganizationPage() {
                             name: org.name,
                             description: org.description || "",
                             timezone: org.timezone || DEFAULT_ORGANIZATION_TIMEZONE,
+                            watermark_enabled: Boolean(org.watermark_enabled),
+                            watermark_text: org.watermark_text || "",
                           });
                           orgForm.resetDirty();
                           setLogoFile(null);

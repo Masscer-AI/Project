@@ -1755,6 +1755,8 @@ export type TOrganizationData = {
   name: string;
   description: string;
   timezone?: string;
+  watermark_enabled?: boolean;
+  watermark_text?: string;
 };
 
 export type TUpdateOrganizationOptions = {
@@ -2122,6 +2124,12 @@ export const updateOrganization = async (
     formData.append("description", data.description ?? "");
     if (data.timezone) {
       formData.append("timezone", data.timezone);
+    }
+    if (data.watermark_enabled !== undefined) {
+      formData.append("watermark_enabled", data.watermark_enabled ? "true" : "false");
+    }
+    if (data.watermark_text !== undefined) {
+      formData.append("watermark_text", data.watermark_text);
     }
     formData.append("delete_logo", shouldDeleteLogo ? "true" : "false");
     

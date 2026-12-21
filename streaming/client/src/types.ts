@@ -219,6 +219,8 @@ export type TOrganization = {
   has_active_role?: boolean;
   pld_access_enabled?: boolean;
   logo_url?: string | null;
+  watermark_enabled?: boolean;
+  watermark_text?: string;
 };
 
 export type TOrganizationTenant = {
