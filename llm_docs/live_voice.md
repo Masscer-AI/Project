@@ -1,15 +1,17 @@
 # Live voice
 
-A person talks out loud with one agent in the web chat. A fast voice model (OpenAI Live API) does the talking. It never answers questions itself: every question or request goes to the conversation's agent as a normal agent task, and the voice says the agent's answer when it arrives.
+A person talks out loud with one agent in the web chat. A fast voice model (OpenAI Live API) does the talking. It only answers small talk and questions about itself: every other question or request goes to the conversation's agent as a normal agent task, and the voice says the agent's answer when it arrives.
 
 ## Rules
 
 - **Who can use it:** users with the `live-voice-chat` feature flag, in the web chat only. It is not in the widget or WhatsApp.
-- **Which agents:** exactly one selected conversational agent. Platform and compliance assistants can't be used.
+- **Which agents:** one conversational agent per session. With several agents selected in the chat, the person picks one when starting, and tasks go only to that agent. Platform and compliance assistants can't be used.
+- **Agent prompt:** the voice model gets the agent's formatted prompt (`Agent.format_prompt()`, cut at `PROMPT_CHARS`), so it knows who it is and how to talk, and answers questions about itself directly. Everything else is still handed off.
 - **Models and voices:** each agent can choose its live model and voice in the agent settings (`Agent.live_model`, `Agent.live_voice`). An empty value means the default. The choices and defaults are in `server/api/ai_layers/live_voice.py`, and a new live model also needs a price in `LIVE_MODEL_PRICING_USD_PER_MINUTE`. The helper ("delegate") model is the same for everyone. The agent's own model and tools are unchanged, so an agent on a Gemini model works.
 - **Hand-off:** the delegate model has one tool, `send_to_agent`. It starts the same agent task a typed message starts, with the person's own token, so the same access rules apply. The task text becomes a user message in the conversation and the agent's reply becomes an assistant message. Small talk is not saved.
 - **One task at a time:** a request made while a task runs waits in the live session and starts when the first one finishes.
 - **Answers:** the session hears about a finished task from the Redis `notifications` channel (`agent_loop_finished`, or an `error` on `agent_events_channel`). It waits for a pause before speaking it. If the session has ended, the answer is only in the chat.
+- **Ending:** the person ends the call with the End button or by saying goodbye. On a goodbye the delegate model calls `end_call`, and the session closes once the voice has finished its goodbye. A task still running keeps going, and its answer is only in the chat.
 - **Limits:** a session ends after 2 minutes with no speech and no running task, and after 60 minutes in any case. Starting a second session in the same conversation ends the first.
 - **Billing:** Masscer's OpenAI key pays. When a session ends, the streaming server reports its length and the delegate model's tokens to Django, which charges the conversation's organization (`live_voice` and `llm_interaction` consumption). Per-minute prices are in `LIVE_MODEL_PRICING_USD_PER_MINUTE`. A blocked subscription or empty wallet refuses the session before it starts.
 - **Setup:** the streaming server needs `OPENAI_API_KEY`, and both servers need the same `INTERNAL_MCP_INTROSPECT_TOKEN`. Without them the session is refused as unavailable, so that no unbilled session can run.

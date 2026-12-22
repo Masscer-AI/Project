@@ -102,6 +102,8 @@ class LiveVoiceTests(TestCase):
         body = response.json()
         self.assertEqual(body["user_id"], self.owner.id)
         self.assertEqual(body["agent_name"], "Live Agent")
+        self.assertIn("help", body["agent_prompt"])
+        self.assertNotIn("{{act_as}}", body["agent_prompt"])
         self.assertEqual(body["live_model"], "gpt-live-1")
         self.assertEqual(body["recent_messages"], [{"role": "user", "text": "Hello"}])
 

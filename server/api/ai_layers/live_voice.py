@@ -33,6 +33,7 @@ DELEGATE_REASONING = "low"
 MAX_SESSION_SECONDS = 3600
 RECENT_MESSAGES = 10
 MESSAGE_CHARS = 600
+PROMPT_CHARS = 12000
 
 
 def billing_organization_id(conversation):
@@ -58,6 +59,7 @@ def session_context(user, conversation, agent) -> dict:
         "agent_slug": agent.slug,
         "agent_name": agent.name,
         "agent_description": agent.description,
+        "agent_prompt": agent.format_prompt().strip()[:PROMPT_CHARS],
         "live_model": agent.live_model or LIVE_MODEL,
         "voice": agent.live_voice or LIVE_VOICE,
         "delegate_model": DELEGATE_MODEL,

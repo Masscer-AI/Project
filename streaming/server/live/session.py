@@ -28,6 +28,7 @@ TASK_WAIT_SECONDS = 900
 ANSWER_START_SECONDS = 10
 PERSON_QUIET_SECONDS = 1.0
 ANSWER_PAUSE_SECONDS = 0.6
+GOODBYE_SECONDS = 1.5
 LINE_GAP_SECONDS = 3.0
 LINE_CHARS = 8000
 LOUD = 100
@@ -83,6 +84,7 @@ class LiveSession:
         self.answers: deque[str] = deque()
         self.answer_state: str | None = None
         self.asked_at = float("-inf")
+        self.goodbye_at: float | None = None
         self.lines: dict[str, dict] = {}
         self.line_id = 0
         self.final_usage: dict = {}
@@ -105,7 +107,7 @@ class LiveSession:
                         "model": self.context["delegate_model"],
                         "reasoning": {"effort": self.context["delegate_reasoning"]},
                         "instructions": prompts.delegate_instructions(self.context),
-                        "tools": [prompts.SEND_TOOL],
+                        "tools": [prompts.SEND_TOOL, prompts.END_TOOL],
                         "tool_choice": "auto",
                         "parallel_tool_calls": False,
                     },
@@ -219,7 +221,19 @@ class LiveSession:
             return prompts.QUEUED
         return await self.start_task(task)
 
-    async def run_tool(self, call_id: str, arguments: dict) -> None:
+    def goodbye_said(self) -> bool:
+        if self.goodbye_at is None:
+            return False
+        now = self.clock()
+        return (
+            now - self.goodbye_at >= GOODBYE_SECONDS
+            and now >= self.play_until + ANSWER_PAUSE_SECONDS
+        )
+
+    async def run_tool(self, call_id: str, name: str, arguments: dict) -> None:
+        if name == prompts.END_TOOL["name"]:
+            self.goodbye_at = self.clock()
+            return
         result = await self.send_to_agent(arguments)
         self.last_activity = self.clock()
         if self.close_requested.is_set():
@@ -269,7 +283,11 @@ class LiveSession:
             call_id = output["call_id"]
             self.calls.add(call_id)
             task = asyncio.create_task(
-                self.run_tool(call_id, json.loads(output.get("arguments") or "{}"))
+                self.run_tool(
+                    call_id,
+                    output.get("name", ""),
+                    json.loads(output.get("arguments") or "{}"),
+                )
             )
             self.running[call_id] = task
             task.add_done_callback(lambda done: self.tool_done(call_id, done))
@@ -369,6 +387,8 @@ class LiveSession:
                 raise self.tool_error
             if self.clock() - self.opened_at >= self.context["max_seconds"]:
                 self.finish("time_limit")
+            elif self.goodbye_said():
+                self.finish("goodbye")
             elif self.idle():
                 self.finish("inactivity")
             else:

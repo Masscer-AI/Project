@@ -329,10 +329,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const [textPrompt, setTextPrompt] = useState(initialInput);
   const isTranscribeEnabled = useIsFeatureEnabled("transcribe-on-chat");
   const isLiveVoiceEnabled = useIsFeatureEnabled("live-voice-chat");
-  const liveVoiceAgent =
-    chatState.selectedAgents.length === 1
-      ? agents.find((a) => a.slug === chatState.selectedAgents[0]) ?? null
-      : null;
+  const liveVoiceAgents = agentsInChatSelectionOrder(
+    agents,
+    chatState.selectedAgents
+  );
 
   useEffect(() => {
     setTextPrompt(initialInput);
@@ -660,7 +660,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 !isLockedMasscerChat && (
                   <LiveVoice
                     conversationId={conversationId}
-                    agent={liveVoiceAgent}
+                    agents={liveVoiceAgents}
                   />
                 )}
               {showStopButton ? (

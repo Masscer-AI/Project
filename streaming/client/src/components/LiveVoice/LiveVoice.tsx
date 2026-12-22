@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActionIcon, Button, Dialog, Group, Loader, Stack, Text } from "@mantine/core";
+import {
+  ActionIcon,
+  Button,
+  Dialog,
+  Group,
+  Loader,
+  Menu,
+  Stack,
+  Text,
+} from "@mantine/core";
 import {
   IconHeadset,
   IconMicrophone,
@@ -30,12 +39,13 @@ type Line = { id: number; speaker: "person" | "agent"; text: string };
 
 interface LiveVoiceProps {
   conversationId: string;
-  agent: TAgent | null;
+  agents: TAgent[];
 }
 
-export const LiveVoice: React.FC<LiveVoiceProps> = ({ conversationId, agent }) => {
+export const LiveVoice: React.FC<LiveVoiceProps> = ({ conversationId, agents }) => {
   const { t } = useTranslation();
   const setAgentTaskStatus = useStore((state) => state.setAgentTaskStatus);
+  const [agent, setAgent] = useState<TAgent | null>(null);
   const [phase, setPhase] = useState<Phase>("off");
   const [lines, setLines] = useState<Line[]>([]);
   const [busy, setBusy] = useState(false);
@@ -93,11 +103,12 @@ export const LiveVoice: React.FC<LiveVoiceProps> = ({ conversationId, agent }) =
     setMuted(false);
   };
 
-  const start = async () => {
-    if (!agent) {
+  const start = async (chosen: TAgent | undefined) => {
+    if (!chosen) {
       toast.error(t("live-voice-select-one-agent"));
       return;
     }
+    setAgent(chosen);
     explained.current = false;
     wanted.current = true;
     setPhase("connecting");
@@ -106,7 +117,7 @@ export const LiveVoice: React.FC<LiveVoiceProps> = ({ conversationId, agent }) =
         {
           token: localStorage.getItem("token") ?? "",
           conversation_id: conversationId,
-          agent_slug: agent.slug,
+          agent_slug: chosen.slug,
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           locale: navigator.language,
         },
@@ -142,7 +153,7 @@ export const LiveVoice: React.FC<LiveVoiceProps> = ({ conversationId, agent }) =
       wanted.current = false;
       connection.current?.close();
     },
-    [conversationId, agent?.slug]
+    [conversationId]
   );
 
   const statusKey =
@@ -159,19 +170,38 @@ export const LiveVoice: React.FC<LiveVoiceProps> = ({ conversationId, agent }) =
               : "live-voice-listening";
   const waiting = phase === "connecting" || (!speaking && (busy || working));
 
+  const choosing = phase === "off" && agents.length > 1;
+  const button = (
+    <ActionIcon
+      variant={phase === "off" ? "subtle" : "filled"}
+      color={phase === "off" ? "gray" : "teal"}
+      size="lg"
+      radius="xl"
+      onClick={choosing ? undefined : phase === "off" ? () => start(agents[0]) : end}
+      aria-label={t(phase === "off" ? "live-voice-start" : "live-voice-end")}
+      title={t(phase === "off" ? "live-voice-start" : "live-voice-end")}
+    >
+      <IconHeadset size={20} />
+    </ActionIcon>
+  );
+
   return (
     <>
-      <ActionIcon
-        variant={phase === "off" ? "subtle" : "filled"}
-        color={phase === "off" ? "gray" : "teal"}
-        size="lg"
-        radius="xl"
-        onClick={phase === "off" ? start : end}
-        aria-label={t(phase === "off" ? "live-voice-start" : "live-voice-end")}
-        title={t(phase === "off" ? "live-voice-start" : "live-voice-end")}
-      >
-        <IconHeadset size={20} />
-      </ActionIcon>
+      {choosing ? (
+        <Menu position="top-end" withinPortal>
+          <Menu.Target>{button}</Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Label>{t("live-voice-choose-agent")}</Menu.Label>
+            {agents.map((item) => (
+              <Menu.Item key={item.slug} onClick={() => start(item)}>
+                {item.name}
+              </Menu.Item>
+            ))}
+          </Menu.Dropdown>
+        </Menu>
+      ) : (
+        button
+      )}
       <Dialog
         opened={phase !== "off"}
         position={{ top: 76, right: 16 }}
