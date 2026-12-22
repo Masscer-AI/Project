@@ -6,7 +6,7 @@ A person talks out loud with one agent in the web chat. A fast voice model (Open
 
 - **Who can use it:** users with the `live-voice-chat` feature flag, in the web chat only. It is not in the widget or WhatsApp.
 - **Which agents:** exactly one selected conversational agent. Platform and compliance assistants can't be used.
-- **Models:** the live model, its voice and the helper ("delegate") model are the same for everyone. They are constants in `server/api/ai_layers/live_voice.py`. The agent's own model and tools are unchanged, so an agent on a Gemini model works.
+- **Models and voices:** each agent can choose its live model and voice in the agent settings (`Agent.live_model`, `Agent.live_voice`). An empty value means the default. The choices and defaults are in `server/api/ai_layers/live_voice.py`, and a new live model also needs a price in `LIVE_MODEL_PRICING_USD_PER_MINUTE`. The helper ("delegate") model is the same for everyone. The agent's own model and tools are unchanged, so an agent on a Gemini model works.
 - **Hand-off:** the delegate model has one tool, `send_to_agent`. It starts the same agent task a typed message starts, with the person's own token, so the same access rules apply. The task text becomes a user message in the conversation and the agent's reply becomes an assistant message. Small talk is not saved.
 - **One task at a time:** a request made while a task runs waits in the live session and starts when the first one finishes.
 - **Answers:** the session hears about a finished task from the Redis `notifications` channel (`agent_loop_finished`, or an `error` on `agent_events_channel`). It waits for a pause before speaking it. If the session has ended, the answer is only in the chat.
@@ -26,4 +26,6 @@ The session itself needs the real OpenAI Live API. Connect a WebSocket client to
 - A finished task is matched to the live session by conversation only. A typed message sent in the same conversation while a voice task runs can be spoken as that task's answer.
 - The live transcript is not saved, and there is no record of a live session besides its charges.
 - Billing is checked only when the session starts.
+- The price for `gpt-live-1.2` was copied from `gpt-live-1` and not confirmed on OpenAI's pricing page.
+- A chosen voice can't be previewed in the agent settings.
 - There are no automated tests for the streaming server's session code or the browser audio code.
