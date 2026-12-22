@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
@@ -46,7 +47,10 @@ from api.compliance.pld_matrix import (
     profile_payload,
 )
 from api.compliance.runs import score_run_matrix, start_new_run
+from api.compliance.screening.review import MAX_REVIEW_MESSAGE
 from api.compliance.screening.search_tool import search_watchlists_impl
+
+logger = logging.getLogger(__name__)
 
 
 def _watchlist_catalog():
@@ -316,6 +320,7 @@ def _entity_files(exp: PLDExpedient | None) -> dict:
 
 
 def _entity_progress(entity: PLDEntity) -> dict:
+    from api.compliance.screening.review import screening_requests
     from api.compliance.screening.subjects import screening_subjects
 
     exp = entity.current_expedient()
@@ -340,6 +345,8 @@ def _entity_progress(entity: PLDEntity) -> dict:
         "screening_verdict": str(screening.get("verdict") or ""),
         "screening_notes": str(screening.get("human_notes") or ""),
         "screened_at": exp.screened_at.isoformat() if exp and exp.screened_at else None,
+        "screening_reviews": list(exp.screening_reviews or []) if exp else [],
+        "screening_requests": screening_requests(exp),
         "screening_searches": _screening_searches(
             screening, screening_subjects(entity, screening) if screening else None
         ),
@@ -759,52 +766,119 @@ class PLDMatrixProfileDetailView(View):
         return JsonResponse(_matrix_payload(request, org), status=200)
 
 
+def _refresh_screening_risk(entity: PLDEntity, exp: PLDExpedient) -> None:
+    from django.utils import timezone
+
+    from api.compliance.risk.evaluate import evaluate_risk_gate
+
+    previous = exp.risk_payload if isinstance(exp.risk_payload, dict) else {}
+    risk = evaluate_risk_gate(entity, exp).model_dump(mode="json")
+    for key in ("packet_generation", "clarification_text"):
+        if previous.get(key):
+            risk[key] = previous[key]
+    exp.risk_payload = risk
+    exp.risk_status = PLDExpedient.PrequalificationStatus.SUCCEEDED
+    exp.risked_at = timezone.now()
+    exp.save(
+        update_fields=[
+            "screening_payload",
+            "risk_payload",
+            "risk_status",
+            "risked_at",
+            "updated_at",
+        ]
+    )
+
+
+def _review_text(payload: dict, key: str):
+    text = str(payload.get(key) or "").strip()
+    if len(text) > MAX_REVIEW_MESSAGE:
+        return None, JsonResponse({"error": f"{key}-too-long"}, status=400)
+    return text, None
+
+
+def _entity_in_review(org, entity_id):
+    try:
+        entity = PLDEntity.objects.prefetch_related(
+            "expedients__documents",
+            "expedients__signature_request__signers",
+        ).get(pk=entity_id, organization=org)
+    except (PLDEntity.DoesNotExist, ValidationError, ValueError):
+        return None, None, JsonResponse({"error": "Entity not found"}, status=404)
+    exp = entity.current_expedient()
+    payload = exp.screening_payload if exp and isinstance(exp.screening_payload, dict) else {}
+    if payload.get("verdict") != "human_review":
+        return None, None, JsonResponse({"error": "not in review"}, status=409)
+    return entity, exp, None
+
+
 @method_decorator(csrf_exempt, name="dispatch")
 @method_decorator(token_required, name="dispatch")
 class PLDScreeningApprovalView(View):
     def post(self, request, entity_id, *args, **kwargs):
-        from django.utils import timezone
-
-        from api.compliance.risk.evaluate import evaluate_risk_gate
-        from api.compliance.tasks import dispatch_identification_packet
+        from api.compliance.packet import queue_signature_after_steps
+        from api.compliance.screening.review import record_review
 
         org, err = _org_or_404(request)
         if err:
             return err
+        payload, err = _parse_json_body(request)
+        if err:
+            return err
+        comment, err = _review_text(payload, "comment")
+        if err:
+            return err
+        entity, exp, err = _entity_in_review(org, entity_id)
+        if err:
+            return err
+        exp.screening_payload = {**exp.screening_payload, "verdict": "clear"}
+        _refresh_screening_risk(entity, exp)
+        record_review(exp, request.user, "approved", comment)
+        queue_signature_after_steps(entity)
+        return JsonResponse(_entity_progress(entity), status=200)
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(token_required, name="dispatch")
+class PLDScreeningInfoRequestView(View):
+    def post(self, request, entity_id, *args, **kwargs):
+        from api.compliance.screening.review import (
+            email_information_request,
+            request_more_information,
+        )
+
+        org, err = _org_or_404(request)
+        if err:
+            return err
+        payload, err = _parse_json_body(request)
+        if err:
+            return err
+        message, err = _review_text(payload, "message")
+        if err:
+            return err
+        if not message:
+            return JsonResponse({"error": "message is required"}, status=400)
+        entity, exp, err = _entity_in_review(org, entity_id)
+        if err:
+            return err
+        if not (entity.email or "").strip():
+            return JsonResponse({"error": "email is required"}, status=400)
+        if exp.status != PLDExpedientStatus.CROSS_REFERENCE:
+            return JsonResponse({"error": "not in cross reference"}, status=409)
         try:
-            entity = PLDEntity.objects.prefetch_related(
-                "expedients__documents",
-                "expedients__signature_request__signers",
-            ).get(pk=entity_id, organization=org)
-        except (PLDEntity.DoesNotExist, ValidationError, ValueError):
-            return JsonResponse({"error": "Entity not found"}, status=404)
-        exp = entity.current_expedient()
-        payload = (
-            dict(exp.screening_payload)
-            if exp and isinstance(exp.screening_payload, dict)
-            else {}
-        )
-        if payload.get("verdict") != "human_review":
-            return JsonResponse({"error": "not in review"}, status=409)
-        payload["verdict"] = "clear"
-        previous = exp.risk_payload if isinstance(exp.risk_payload, dict) else {}
-        exp.screening_payload = payload
-        risk = evaluate_risk_gate(entity, exp).model_dump(mode="json")
-        if previous.get("packet_generation"):
-            risk["packet_generation"] = previous["packet_generation"]
-        exp.risk_payload = risk
-        exp.risk_status = PLDExpedient.PrequalificationStatus.SUCCEEDED
-        exp.risked_at = timezone.now()
-        exp.save(
-            update_fields=[
-                "screening_payload",
-                "risk_payload",
-                "risk_status",
-                "risked_at",
-                "updated_at",
-            ]
-        )
-        dispatch_identification_packet.delay(str(exp.id))
+            with transaction.atomic():
+                request_more_information(exp, request.user, message)
+                _refresh_screening_risk(entity, exp)
+                email_information_request(
+                    to=entity.email,
+                    organization_name=org.name,
+                    counterparty_name=entity_display_name(entity),
+                    message=message,
+                    expedient_url=f"{_frontend_base_url(request)}/pld/expediente",
+                )
+        except Exception:
+            logger.exception("Failed to request more information for %s", entity.id)
+            return JsonResponse({"error": "Failed to send email"}, status=500)
         return JsonResponse(_entity_progress(entity), status=200)
 
 
@@ -1576,6 +1650,7 @@ def _reset_invitee_expedient(entity: PLDEntity) -> None:
         exp.prequalified_at = None
         exp.screening_status = ""
         exp.screening_payload = {}
+        exp.screening_reviews = []
         exp.screened_at = None
         exp.ppe_status = ""
         exp.ppe_payload = {}

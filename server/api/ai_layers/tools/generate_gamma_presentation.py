@@ -199,9 +199,11 @@ def _create_generation(
     return str(generation_id)
 
 
-def _poll_generation(api_key: str, generation_id: str) -> dict:
+def _poll_generation(
+    api_key: str, generation_id: str, max_wait_seconds: int = MAX_WAIT_SECONDS
+) -> dict:
     elapsed = 0
-    while elapsed <= MAX_WAIT_SECONDS:
+    while elapsed <= max_wait_seconds:
         resp = requests.get(
             f"{GAMMA_API_BASE}/generations/{generation_id}",
             headers=_headers(api_key),
@@ -224,7 +226,9 @@ def _poll_generation(api_key: str, generation_id: str) -> dict:
         time.sleep(POLL_INTERVAL_SECONDS)
         elapsed += POLL_INTERVAL_SECONDS
 
-    raise ValueError("Gamma generation timed out after 6 minutes.")
+    raise ValueError(
+        f"Gamma generation timed out after {max_wait_seconds // 60} minutes."
+    )
 
 
 def _download_export(export_url: str) -> bytes:

@@ -27,6 +27,7 @@ from api.compliance.views import (
     PLDEntityExpedientListView,
     PLDEntityInviteView,
     PLDScreeningApprovalView,
+    PLDScreeningInfoRequestView,
     PLDEntityListView,
     PLDEntityPacketView,
     PLDEntityPPEScreeningView,
@@ -160,6 +161,11 @@ urlpatterns = [
         "entities/<uuid:entity_id>/screening-approval/",
         PLDScreeningApprovalView.as_view(),
         name="pld_screening_approval",
+    ),
+    path(
+        "entities/<uuid:entity_id>/screening-info-request/",
+        PLDScreeningInfoRequestView.as_view(),
+        name="pld_screening_info_request",
     ),
     path(
         "entities/<uuid:entity_id>/ppe-screening/",

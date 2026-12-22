@@ -17,6 +17,7 @@ from api.compliance.invites import entity_display_name
 from api.compliance.packet.pdf import _paragraphs, build_identification_packet_pdf
 
 DEFAULT_TEMPLATE_ID = "g_w2dbces7knv7kwi"
+PACKET_MAX_WAIT_SECONDS = 900
 
 
 def expediente_template_id() -> str:
@@ -70,7 +71,9 @@ def render_identification_packet_pdf(entity) -> tuple[bytes, dict]:
     generation_id = (resp.json() or {}).get("generationId")
     if not generation_id:
         raise ValueError("Gamma did not return a generationId.")
-    status_data = _poll_generation(api_key, str(generation_id))
+    status_data = _poll_generation(
+        api_key, str(generation_id), max_wait_seconds=PACKET_MAX_WAIT_SECONDS
+    )
     export_url = (status_data.get("exportUrl") or "").strip()
     if not export_url:
         raise ValueError("Gamma template generation completed without an exportUrl.")

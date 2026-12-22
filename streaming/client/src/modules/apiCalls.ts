@@ -2571,6 +2571,24 @@ export type TPldEntity = {
   } | null;
 };
 
+export type TPldScreeningReview = {
+  decision: "approved" | "info_requested";
+  comment: string;
+  reviewer: { id: number; name: string; email: string };
+  at: string;
+  request_id: string | null;
+};
+
+export type TPldScreeningRequest = {
+  id: string;
+  prompt: string;
+  status: "open" | "answered";
+  text_answer: string;
+  document_filename: string;
+  created_at: string;
+  answered_at: string | null;
+};
+
 export type TPldScreeningSubject = {
   key: string;
   name: string;
@@ -2594,6 +2612,8 @@ export type TPldEntityProgress = {
   screening_verdict: string;
   screening_notes: string;
   screened_at?: string | null;
+  screening_reviews?: TPldScreeningReview[];
+  screening_requests?: TPldScreeningRequest[];
   screening_searches?: {
     terms: string[];
     subject?: TPldScreeningSubject | null;
@@ -2621,10 +2641,19 @@ export const getPldEntityProgress = async (entityId: string) => {
   );
 };
 
-export const approvePldScreening = async (entityId: string) => {
+export const approvePldScreening = async (entityId: string, comment = "") => {
   return makeAuthenticatedRequest<TPldEntityProgress>(
     "POST",
-    `/v1/compliance/entities/${entityId}/screening-approval/`
+    `/v1/compliance/entities/${entityId}/screening-approval/`,
+    { comment }
+  );
+};
+
+export const requestPldScreeningInfo = async (entityId: string, message: string) => {
+  return makeAuthenticatedRequest<TPldEntityProgress>(
+    "POST",
+    `/v1/compliance/entities/${entityId}/screening-info-request/`,
+    { message }
   );
 };
 

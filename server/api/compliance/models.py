@@ -354,6 +354,11 @@ class PLDExpedient(models.Model):
     )
     screening_payload = models.JSONField(default=dict, blank=True)
     screened_at = models.DateTimeField(null=True, blank=True)
+    screening_reviews = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Reviewer decisions on the list screening, oldest first.",
+    )
     ppe_status = models.CharField(
         max_length=16,
         choices=PrequalificationStatus.choices,

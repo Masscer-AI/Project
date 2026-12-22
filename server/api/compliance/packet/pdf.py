@@ -393,3 +393,21 @@ def build_clarification_report_pdf(entity, exp) -> bytes | None:
             *lines,
         ]
     )
+
+
+def build_review_report_pdf(entity, exp) -> bytes | None:
+    from api.compliance.screening.review import review_report_lines
+
+    lines = review_report_lines(exp)
+    if not lines:
+        return None
+    return render_text_pdf(
+        [
+            "REVISIONES DEL CRUCE DE LISTAS",
+            "",
+            f"Contraparte: {entity_display_name(entity)}",
+            f"Emitido: {timezone.localtime().strftime('%d/%m/%Y')}",
+            "",
+            *lines,
+        ]
+    )

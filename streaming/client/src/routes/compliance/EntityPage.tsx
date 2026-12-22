@@ -17,6 +17,7 @@ import {
   Stack,
   Table,
   Text,
+  Textarea,
   Title,
   UnstyledButton,
 } from "@mantine/core";
@@ -44,6 +45,7 @@ import {
   listPldEntities,
   listPldEntityRuns,
   sendPldEntityInvite,
+  requestPldScreeningInfo,
   setPldEntityMatrixProfile,
   startPldEntityRun,
   startPldPpeScreening,
@@ -51,6 +53,8 @@ import {
   TPldEntityProgress,
   TPldMatrix,
   TPldRun,
+  TPldScreeningRequest,
+  TPldScreeningReview,
   TPldScreeningSubject,
 } from "../../modules/apiCalls";
 import {
@@ -237,6 +241,92 @@ function ScreeningListsCell({ group }: { group: TScreeningGroup }) {
   );
 }
 
+const REVIEW_MESSAGE_LIMIT = 400;
+
+type TReviewMode = "comment" | "request";
+
+function ScreeningReviewsCard({
+  reviews,
+  requests,
+}: {
+  reviews: TPldScreeningReview[];
+  requests: TPldScreeningRequest[];
+}) {
+  const { t, i18n } = useTranslation();
+  const formatWhen = (value: string) =>
+    new Date(value).toLocaleString(i18n.language, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  const requestById = new Map(requests.map((item) => [item.id, item]));
+
+  return (
+    <Card withBorder p="lg">
+      <Stack gap="md">
+        <Title order={4}>{t("compliance-review-history-title")}</Title>
+        {[...reviews].reverse().map((review) => {
+          const request = review.request_id ? requestById.get(review.request_id) : undefined;
+          const decision =
+            review.decision === "info_requested"
+              ? "info_requested"
+              : review.comment
+                ? "approved_with_comment"
+                : "approved";
+          return (
+            <Stack key={`${review.at}-${review.decision}`} gap={4}>
+              <Group justify="space-between" wrap="nowrap" align="flex-start">
+                <Badge
+                  variant="light"
+                  color={review.decision === "info_requested" ? "orange" : "green"}
+                >
+                  {t(`compliance-review-decision-${decision}`)}
+                </Badge>
+                <Text size="xs" c="dimmed">
+                  {formatWhen(review.at)}
+                </Text>
+              </Group>
+              <Text size="xs" c="dimmed">
+                {review.reviewer.name}
+                {review.reviewer.email ? ` · ${review.reviewer.email}` : ""}
+              </Text>
+              {review.comment ? (
+                <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+                  {review.comment}
+                </Text>
+              ) : null}
+              {request ? (
+                request.status === "open" ? (
+                  <Text size="sm" c="orange">
+                    {t("compliance-review-request-waiting")}
+                  </Text>
+                ) : (
+                  <Stack gap={2}>
+                    <Text size="sm" fw={600}>
+                      {t("compliance-review-request-answer")}
+                    </Text>
+                    {request.text_answer ? (
+                      <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+                        {request.text_answer}
+                      </Text>
+                    ) : null}
+                    {request.document_filename ? (
+                      <Text size="sm">
+                        {t("compliance-review-request-file", {
+                          name: request.document_filename,
+                        })}
+                      </Text>
+                    ) : null}
+                  </Stack>
+                )
+              ) : null}
+            </Stack>
+          );
+        })}
+      </Stack>
+    </Card>
+  );
+}
+
 export default function ComplianceEntityPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -249,6 +339,8 @@ export default function ComplianceEntityPage() {
   const [missing, setMissing] = useState(false);
   const [changingProfile, setChangingProfile] = useState(false);
   const [approving, setApproving] = useState(false);
+  const [reviewMode, setReviewMode] = useState<TReviewMode | null>(null);
+  const [reviewText, setReviewText] = useState("");
   const [startingPpe, setStartingPpe] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [startingRun, setStartingRun] = useState(false);
@@ -355,13 +447,32 @@ export default function ComplianceEntityPage() {
     }
   };
 
-  const handleApproveScreening = async () => {
+  const openReview = (mode: TReviewMode) => {
+    setReviewText("");
+    setReviewMode(mode);
+  };
+
+  const handleApproveScreening = async (comment = "") => {
     setApproving(true);
     try {
-      setProgress(await approvePldScreening(entityId));
+      setProgress(await approvePldScreening(entityId, comment));
       await loadEntity();
+      setReviewMode(null);
     } catch {
       toast.error(t("compliance-screening-approve-error"));
+    } finally {
+      setApproving(false);
+    }
+  };
+
+  const handleRequestInfo = async () => {
+    setApproving(true);
+    try {
+      setProgress(await requestPldScreeningInfo(entityId, reviewText.trim()));
+      setReviewMode(null);
+      toast.success(t("compliance-review-request-sent"));
+    } catch {
+      toast.error(t("compliance-review-request-error"));
     } finally {
       setApproving(false);
     }
@@ -462,6 +573,11 @@ export default function ComplianceEntityPage() {
 
   const name = entityDisplayName(entity);
   const closed = CLOSED.has(entity.expedient?.status || "");
+  const screeningReviews = progress?.screening_reviews || [];
+  const openScreeningRequests = (progress?.screening_requests || []).filter(
+    (item) => item.status === "open"
+  );
+  const reviewTextReady = reviewText.trim().length > 0;
   const searches = progress?.screening_searches || [];
   const screeningGroups = groupScreeningSearches(searches);
 
@@ -536,11 +652,39 @@ export default function ComplianceEntityPage() {
                         {progress.screening_notes ? (
                           <Text size="sm">{progress.screening_notes}</Text>
                         ) : null}
+                        {openScreeningRequests.length > 0 ? (
+                          <Text size="sm" c="orange">
+                            {t("compliance-review-request-pending", {
+                              count: openScreeningRequests.length,
+                            })}
+                          </Text>
+                        ) : null}
                         <Button loading={approving} onClick={() => void handleApproveScreening()}>
                           {t("compliance-screening-approve")}
                         </Button>
+                        <Button
+                          variant="light"
+                          disabled={approving}
+                          onClick={() => openReview("comment")}
+                        >
+                          {t("compliance-review-approve-with-comment")}
+                        </Button>
+                        <Button
+                          variant="default"
+                          disabled={approving || !entity.email}
+                          onClick={() => openReview("request")}
+                        >
+                          {t("compliance-review-request-info")}
+                        </Button>
                       </Stack>
                     </Card>
+                  ) : null}
+
+                  {screeningReviews.length > 0 ? (
+                    <ScreeningReviewsCard
+                      reviews={screeningReviews}
+                      requests={progress.screening_requests || []}
+                    />
                   ) : null}
 
                   <Card withBorder p="lg">
@@ -884,6 +1028,59 @@ export default function ComplianceEntityPage() {
             </Button>
             <Button color="red" onClick={() => void handleDelete()}>
               {t("delete")}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      <Modal
+        opened={reviewMode !== null}
+        onClose={() => setReviewMode(null)}
+        title={
+          reviewMode === "request"
+            ? t("compliance-review-request-info")
+            : t("compliance-review-approve-with-comment")
+        }
+        centered
+      >
+        <Stack gap="md">
+          <Text size="sm">
+            {reviewMode === "request"
+              ? t("compliance-review-request-description", { email: entity.email })
+              : t("compliance-review-comment-description")}
+          </Text>
+          <Textarea
+            autosize
+            minRows={4}
+            maxLength={REVIEW_MESSAGE_LIMIT}
+            value={reviewText}
+            onChange={(e) => setReviewText(e.currentTarget.value)}
+            placeholder={
+              reviewMode === "request"
+                ? t("compliance-review-request-placeholder")
+                : t("compliance-review-comment-placeholder")
+            }
+            description={t("compliance-review-characters", {
+              count: reviewText.length,
+              limit: REVIEW_MESSAGE_LIMIT,
+            })}
+          />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setReviewMode(null)}>
+              {t("cancel")}
+            </Button>
+            <Button
+              loading={approving}
+              disabled={!reviewTextReady}
+              onClick={() =>
+                void (reviewMode === "request"
+                  ? handleRequestInfo()
+                  : handleApproveScreening(reviewText.trim()))
+              }
+            >
+              {reviewMode === "request"
+                ? t("compliance-review-request-send")
+                : t("compliance-screening-approve")}
             </Button>
           </Group>
         </Stack>

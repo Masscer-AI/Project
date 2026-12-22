@@ -10,7 +10,10 @@ from django.utils.text import slugify
 
 from api.compliance.invites import entity_display_name
 from api.compliance.models import PLDEntity
-from api.compliance.packet.pdf import build_clarification_report_pdf
+from api.compliance.packet.pdf import (
+    build_clarification_report_pdf,
+    build_review_report_pdf,
+)
 
 _RELATIONSHIP_FOLDERS = {
     "cliente": "clientes",
@@ -60,6 +63,9 @@ def _write_entity(archive: zipfile.ZipFile, entity: PLDEntity, exp, prefix: str)
     report = build_clarification_report_pdf(entity, exp)
     if report:
         archive.writestr(f"{prefix}reporte-aclaraciones.pdf", report)
+    reviews = build_review_report_pdf(entity, exp)
+    if reviews:
+        archive.writestr(f"{prefix}revisiones-cruce-de-listas.pdf", reviews)
 
 
 def build_entity_bundle(entity: PLDEntity, exp):
