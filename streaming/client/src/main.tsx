@@ -22,6 +22,7 @@ import { rootLoader } from "./routes/root/loader.ts";
 import { complianceLoader } from "./routes/compliance/loader.ts";
 import ComplianceHubPage from "./routes/compliance/page.tsx";
 import OfficialListPage from "./routes/compliance/OfficialListPage.tsx";
+import ComplianceEntityPage from "./routes/compliance/EntityPage.tsx";
 import PldInviteAcceptPage from "./routes/pld/invite/page.tsx";
 import MyPldExpedientePage from "./routes/pld/expediente/page.tsx";
 import NoRolePage from "./routes/no-role/page.tsx";
@@ -131,6 +132,14 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute featureFlag="organization-compliance-access" deniedRedirect="/home">
             <ComplianceHubPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: "/compliance/entities/:entityId",
+        element: (
+          <ProtectedRoute featureFlag="organization-compliance-access" deniedRedirect="/home">
+            <ComplianceEntityPage />
           </ProtectedRoute>
         ),
       },

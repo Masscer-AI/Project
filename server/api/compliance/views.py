@@ -118,33 +118,6 @@ def _watchlist_upload(request):
     )
 
 
-def _risk_declared(meta: dict) -> bool:
-    return (
-        isinstance(meta.get("declares_pep"), bool)
-        and isinstance(meta.get("third_party_payments"), bool)
-        and isinstance(meta.get("foreign_operations"), bool)
-    )
-
-
-def _queue_signature_after_steps(entity: PLDEntity) -> None:
-    from api.compliance.risk.activities import resolve_vulnerable_activity
-    from api.compliance.tasks import dispatch_identification_packet
-
-    meta = entity.metadata if isinstance(entity.metadata, dict) else {}
-    if not _risk_declared(meta):
-        return
-    if resolve_vulnerable_activity(entity) and not meta.get("notice_invoices_done"):
-        return
-    exp = entity.current_expedient()
-    if not exp:
-        return
-    from api.compliance.ppe import ppe_gate_passed
-
-    if not ppe_gate_passed(entity, exp):
-        return
-    dispatch_identification_packet.delay(str(exp.id))
-
-
 def _packet_field(exp: PLDExpedient | None):
     if not exp:
         return None
@@ -343,6 +316,8 @@ def _entity_files(exp: PLDExpedient | None) -> dict:
 
 
 def _entity_progress(entity: PLDEntity) -> dict:
+    from api.compliance.screening.subjects import screening_subjects
+
     exp = entity.current_expedient()
     risk = exp.risk_payload if exp and isinstance(exp.risk_payload, dict) else {}
     screening = (
@@ -365,7 +340,9 @@ def _entity_progress(entity: PLDEntity) -> dict:
         "screening_verdict": str(screening.get("verdict") or ""),
         "screening_notes": str(screening.get("human_notes") or ""),
         "screened_at": exp.screened_at.isoformat() if exp and exp.screened_at else None,
-        "screening_searches": _screening_searches(screening),
+        "screening_searches": _screening_searches(
+            screening, screening_subjects(entity, screening) if screening else None
+        ),
         "files": _entity_files(exp),
     }
 
@@ -833,6 +810,32 @@ class PLDScreeningApprovalView(View):
 
 @method_decorator(csrf_exempt, name="dispatch")
 @method_decorator(token_required, name="dispatch")
+class PLDEntityPPEScreeningView(View):
+    def post(self, request, entity_id, *args, **kwargs):
+        from api.compliance.tasks import screen_ppe_pld_expedient
+
+        org, err = _org_or_404(request)
+        if err:
+            return err
+        entity, err = _org_entity_or_404(org, entity_id)
+        if err:
+            return err
+        exp = entity.current_expedient()
+        if entity.ppe_screening_enabled:
+            return JsonResponse(_entity_progress(entity), status=200)
+        if _signature_state(exp)["status"]:
+            return JsonResponse({"error": "signature-sent"}, status=409)
+        entity.ppe_screening_enabled = True
+        entity.save(update_fields=["ppe_screening_enabled", "updated_at"])
+        if exp and exp.screening_status:
+            exp.ppe_status = PLDExpedient.PrequalificationStatus.PENDING
+            exp.save(update_fields=["ppe_status", "updated_at"])
+            screen_ppe_pld_expedient.delay(str(exp.id))
+        return JsonResponse(_entity_progress(entity), status=200)
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(token_required, name="dispatch")
 class PLDEntityInviteView(View):
     def post(self, request, entity_id, *args, **kwargs):
         org, err = _org_or_404(request)
@@ -1261,7 +1264,9 @@ class MyPLDExpedientDetailView(View):
                 entity.save(update_fields=["metadata", "updated_at"])
             except ValueError as exc:
                 return JsonResponse({"error": str(exc)}, status=400)
-            _queue_signature_after_steps(entity)
+            from api.compliance.packet import queue_signature_after_steps
+
+            queue_signature_after_steps(entity)
             return JsonResponse(_reload_my_expedient_row(entity.pk), status=200)
         if payload.get("action") == "finish_notice_invoices":
             meta = dict(entity.metadata) if isinstance(entity.metadata, dict) else {}
@@ -1273,7 +1278,9 @@ class MyPLDExpedientDetailView(View):
                 entity.save(update_fields=["metadata", "updated_at"])
             except ValueError as exc:
                 return JsonResponse({"error": str(exc)}, status=400)
-            _queue_signature_after_steps(entity)
+            from api.compliance.packet import queue_signature_after_steps
+
+            queue_signature_after_steps(entity)
             return JsonResponse(_reload_my_expedient_row(entity.pk), status=200)
 
         metadata = payload.get("metadata")
@@ -1347,16 +1354,20 @@ def _invitee_prequalification(exp: PLDExpedient) -> dict:
     }
 
 
-def _screening_searches(payload: dict) -> list[dict]:
+def _screening_searches(payload: dict, subjects: list[dict] | None = None) -> list[dict]:
+    from api.compliance.screening.subjects import subject_for_terms
+
     searches = payload.get("searches") if isinstance(payload.get("searches"), list) else []
     rows = []
     for row in searches:
         if not isinstance(row, dict):
             continue
         results = row.get("results") if isinstance(row.get("results"), list) else []
+        terms = row.get("terms") if isinstance(row.get("terms"), list) else []
         rows.append(
             {
-                "terms": row.get("terms") if isinstance(row.get("terms"), list) else [],
+                "terms": terms,
+                "subject": subject_for_terms(subjects, terms) if subjects else None,
                 "lists": row.get("lists") if isinstance(row.get("lists"), list) else [],
                 "hit_count": int(row.get("hit_count") or 0),
                 "checked_at": str(row.get("checked_at") or ""),

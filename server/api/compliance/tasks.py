@@ -417,6 +417,9 @@ def screen_ppe_pld_expedient(expedient_id: str):
     if not exp.entity.ppe_screening_enabled:
         return
     apply_ppe_screening(exp)
+    from api.compliance.packet import queue_signature_after_steps
+
+    queue_signature_after_steps(exp.entity)
 
 
 @shared_task

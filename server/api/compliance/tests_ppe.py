@@ -178,3 +178,118 @@ class PpeEntityFlagTests(TestCase):
         )
         self.assertEqual(skipped.status_code, 201)
         self.assertFalse(skipped.json()["ppe_screening_enabled"])
+
+    def _counterparty(self, *, screening_status="succeeded", status="cross_reference"):
+        from api.compliance.models import PLDEntity
+
+        created = self.client.post(
+            "/v1/compliance/entities/",
+            {
+                "person_type": "persona_moral",
+                "relationship": "proveedor",
+                "email": "late-ppe@example.com",
+                "metadata": {"legal_name": "Late SA"},
+            },
+            format="json",
+            HTTP_AUTHORIZATION=f"Token {self.token.key}",
+        )
+        entity = PLDEntity.objects.get(pk=created.json()["id"])
+        expedient = entity.expedients.get()
+        expedient.status = status
+        expedient.screening_status = screening_status
+        expedient.save()
+        return entity, expedient
+
+    def _start_ppe(self, entity, token=None):
+        return self.client.post(
+            f"/v1/compliance/entities/{entity.id}/ppe-screening/",
+            {},
+            format="json",
+            HTTP_AUTHORIZATION=f"Token {(token or self.token).key}",
+        )
+
+    @patch("api.compliance.tasks.screen_ppe_pld_expedient.delay")
+    def test_start_after_lists_queues_screening(self, delay):
+        entity, expedient = self._counterparty()
+
+        response = self._start_ppe(entity)
+
+        self.assertEqual(response.status_code, 200)
+        steps = {step["id"]: step["state"] for step in response.json()["steps"]}
+        self.assertEqual(steps["pep"], "current")
+        entity.refresh_from_db()
+        expedient.refresh_from_db()
+        self.assertTrue(entity.ppe_screening_enabled)
+        self.assertEqual(expedient.ppe_status, "pending")
+        delay.assert_called_once_with(str(expedient.id))
+
+    @patch("api.compliance.tasks.screen_ppe_pld_expedient.delay")
+    def test_start_before_lists_waits_for_screening(self, delay):
+        entity, expedient = self._counterparty(
+            screening_status="", status="data_collection"
+        )
+
+        response = self._start_ppe(entity)
+
+        self.assertEqual(response.status_code, 200)
+        entity.refresh_from_db()
+        expedient.refresh_from_db()
+        self.assertTrue(entity.ppe_screening_enabled)
+        self.assertEqual(expedient.ppe_status, "")
+        delay.assert_not_called()
+
+    @patch("api.compliance.tasks.screen_ppe_pld_expedient.delay")
+    def test_start_refused_once_signature_sent(self, delay):
+        entity, _ = self._counterparty(status="waiting_sign")
+
+        response = self._start_ppe(entity)
+
+        self.assertEqual(response.status_code, 409)
+        entity.refresh_from_db()
+        self.assertFalse(entity.ppe_screening_enabled)
+        delay.assert_not_called()
+
+    @patch("api.compliance.tasks.screen_ppe_pld_expedient.delay")
+    def test_start_twice_does_not_rerun(self, delay):
+        entity, _ = self._counterparty()
+
+        self._start_ppe(entity)
+        again = self._start_ppe(entity)
+
+        self.assertEqual(again.status_code, 200)
+        delay.assert_called_once()
+
+    @patch("api.compliance.tasks.screen_ppe_pld_expedient.delay")
+    def test_start_hidden_from_other_organizations(self, delay):
+        from api.authenticate.models import Token
+
+        entity, _ = self._counterparty()
+        outsider = User.objects.create_user(
+            username="ppe-outsider", email="ppe-outsider@test.com", password="x"
+        )
+
+        response = self._start_ppe(entity, Token.objects.create(user=outsider))
+
+        self.assertEqual(response.status_code, 404)
+        delay.assert_not_called()
+
+    @patch("api.compliance.tasks.dispatch_identification_packet.delay")
+    @patch("api.compliance.ppe.run_ppe_screening", return_value={"checks": []})
+    def test_finished_screening_queues_signature_when_steps_done(self, _run, dispatch):
+        from api.compliance.tasks import screen_ppe_pld_expedient
+
+        entity, expedient = self._counterparty()
+        entity.ppe_screening_enabled = True
+        entity.metadata = {
+            **entity.metadata,
+            "declares_pep": False,
+            "third_party_payments": False,
+            "foreign_operations": False,
+        }
+        entity.save()
+
+        screen_ppe_pld_expedient(str(expedient.id))
+
+        expedient.refresh_from_db()
+        self.assertEqual(expedient.ppe_status, "succeeded")
+        dispatch.assert_called_once_with(str(expedient.id))

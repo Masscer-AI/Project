@@ -4,6 +4,7 @@ from api.compliance.packet.dispatch import (
     invitee_signing_payload,
     maybe_dispatch_identification_packet,
     mark_expedient_signed,
+    queue_signature_after_steps,
     signing_url_for,
 )
 
@@ -13,5 +14,6 @@ __all__ = [
     "invitee_signing_payload",
     "maybe_dispatch_identification_packet",
     "mark_expedient_signed",
+    "queue_signature_after_steps",
     "signing_url_for",
 ]

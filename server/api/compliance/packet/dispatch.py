@@ -29,6 +29,33 @@ def _mark_packet_generation(expedient: PLDExpedient, state: str) -> None:
     expedient.save(update_fields=["risk_payload", "updated_at"])
 
 
+def _risk_declared(meta: dict) -> bool:
+    return (
+        isinstance(meta.get("declares_pep"), bool)
+        and isinstance(meta.get("third_party_payments"), bool)
+        and isinstance(meta.get("foreign_operations"), bool)
+    )
+
+
+def queue_signature_after_steps(entity) -> None:
+    from api.compliance.risk.activities import resolve_vulnerable_activity
+    from api.compliance.tasks import dispatch_identification_packet
+
+    meta = entity.metadata if isinstance(entity.metadata, dict) else {}
+    if not _risk_declared(meta):
+        return
+    if resolve_vulnerable_activity(entity) and not meta.get("notice_invoices_done"):
+        return
+    exp = entity.current_expedient()
+    if not exp:
+        return
+    from api.compliance.ppe import ppe_gate_passed
+
+    if not ppe_gate_passed(entity, exp):
+        return
+    dispatch_identification_packet.delay(str(exp.id))
+
+
 def maybe_dispatch_identification_packet(expedient: PLDExpedient) -> None:
     """After a clear list screening, build the packet and send it for signature."""
     if expedient.status != PLDExpedientStatus.CROSS_REFERENCE:

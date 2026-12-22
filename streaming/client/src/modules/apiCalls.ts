@@ -2571,6 +2571,14 @@ export type TPldEntity = {
   } | null;
 };
 
+export type TPldScreeningSubject = {
+  key: string;
+  name: string;
+  rfc: string;
+  roles: string[];
+  sources: string[];
+};
+
 export type TPldEntityProgress = {
   rfc: string;
   steps: { id: string; state: string }[];
@@ -2588,6 +2596,7 @@ export type TPldEntityProgress = {
   screened_at?: string | null;
   screening_searches?: {
     terms: string[];
+    subject?: TPldScreeningSubject | null;
     lists: string[];
     hit_count: number;
     checked_at?: string;
@@ -2616,6 +2625,13 @@ export const approvePldScreening = async (entityId: string) => {
   return makeAuthenticatedRequest<TPldEntityProgress>(
     "POST",
     `/v1/compliance/entities/${entityId}/screening-approval/`
+  );
+};
+
+export const startPldPpeScreening = async (entityId: string) => {
+  return makeAuthenticatedRequest<TPldEntityProgress>(
+    "POST",
+    `/v1/compliance/entities/${entityId}/ppe-screening/`
   );
 };
 
