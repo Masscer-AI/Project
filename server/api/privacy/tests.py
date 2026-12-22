@@ -98,10 +98,83 @@ class PrivacyGateTests(SimpleTestCase):
     def test_leaves_instruction_examples_and_invalid_ids(self):
         gate = Gate()
         raw = (
-            f"{_INE_SAMPLE} cuenta 1234567890 "
-            "rfc LOPA800101XX1 curp GODE561231HDFRRN09"
+            f"{_INE_SAMPLE} cuenta 1234567890 folio 0034567890 "
+            "pago 221231 del mes, item201231, CLABE 002180000118359711, "
+            "2024-12-22 10:30:00, 1734868200, 25 30 45 60 75 80, "
+            "550e8400-e29b-41d4-a716-446655440000, total $5,512,345.67"
         )
         self.assertIs(gate.redact(raw), raw)
+
+    def _assert_masked(self, raw, kind, hidden=None):
+        gate = Gate()
+        masked = gate.redact(raw)
+        self.assertIn(f"[{kind}_1]", masked, raw)
+        self.assertNotIn(hidden or raw, masked)
+        self.assertEqual(gate.restore(masked), raw)
+
+    def test_masks_phones_in_the_formats_people_write(self):
+        for phone in (
+            "5512345678",
+            "811 234 5678",
+            "811-234-5678",
+            "811.234.5678",
+            "(811) 234 5678",
+            "55 12 34 56 78",
+            "55 1234 5678",
+            "(55) 1234-5678",
+            "5215512345678",
+            "+525512345678",
+        ):
+            self._assert_masked(f"cel {phone}.", "PHONE", phone)
+        self._assert_masked("https://wa.me/5215512345678", "PHONE", "5215512345678")
+
+    def test_masks_ids_whose_check_digit_does_not_match(self):
+        self._assert_masked("rfc LOPA800101XX1", "RFC", "LOPA800101XX1")
+        self._assert_masked("rfc GODE-561231-GR9", "RFC", "GODE-561231-GR9")
+        self._assert_masked("curp GODE561231HDFRRN09", "CURP", "GODE561231HDFRRN09")
+        self._assert_masked("RFC GODE561231 sin homoclave", "RFC", "GODE561231")
+        self._assert_masked("RFCGODE561231GR8", "RFC", "GODE561231GR8")
+
+    def test_masks_bank_numbers_written_with_separators(self):
+        self._assert_masked("CLABE 002 180 0001 1835971 0", "CLABE", "002 180 0001 1835971 0")
+        self._assert_masked("CLABE 002-180-000118359710", "CLABE", "002-180-000118359710")
+        self._assert_masked("amex 3782 822463 10005", "CARD", "3782 822463 10005")
+        self._assert_masked("visa 4242.4242.4242.4242", "CARD", "4242.4242.4242.4242")
+
+    def test_masks_emails_with_accents_or_an_encoded_at_sign(self):
+        for email in (
+            "josé.peña@correo.mx",
+            "ana%40example.com",
+            "ana&#64;example.com",
+        ):
+            self._assert_masked(f"correo {email}", "EMAIL", email)
+
+    def test_masks_ids_hidden_by_invisible_or_wide_characters(self):
+        self._assert_masked("RFC GODE561231\u200bGR8", "RFC", "GODE561231")
+        self._assert_masked("RFC ＧＯＤＥ561231ＧＲ8 ™", "RFC", "561231")
+        self._assert_masked("Ana\u00a0Pérez, cel 55\u00ad12345678", "PHONE", "12345678")
+
+    def test_text_that_looks_like_a_file_is_still_read(self):
+        self._assert_masked(
+            "data: el RFC del cliente es GODE561231GR8",
+            "RFC",
+            "GODE561231GR8",
+        )
+        self._assert_masked(
+            "clientes/GODE561231GR8/expedientes/2024/contratos/final/version2/firmado",
+            "RFC",
+            "GODE561231GR8",
+        )
+        self._assert_masked("A" * 4096 + " ana@example.com", "EMAIL", "ana@example.com")
+
+    def test_file_bytes_sent_as_text_are_left_alone(self):
+        gate = Gate()
+        for blob in (
+            "data:application/pdf;base64," + "5512345678" * 10,
+            "data:text/plain;charset=utf-8;base64," + "5512345678" * 10,
+            "5512345678/+" * 400,
+        ):
+            self.assertIs(gate.redact(blob), blob)
 
     def test_keeps_file_bytes_and_does_not_mutate_the_caller(self):
         blob = "data:application/pdf;base64," + ("A" * 80)

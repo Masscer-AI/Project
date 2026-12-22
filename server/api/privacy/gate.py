@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from collections.abc import Iterator
 from typing import Any
 
@@ -36,8 +37,13 @@ _MEDIA_TYPES = frozenset({
     "input_image",
 })
 
+_OPAQUE_MIN_CHARS = 4096
+_DATA_URI_RE = re.compile(r"data:[\w.+\-]+/[\w.+\-]+(?:;[\w.\-]+=[^;,\s]*)*;base64,")
+_INVISIBLE_CHARS = frozenset("\u00ad\u200b\u200c\u200d\u2060\ufeff")
+_INVISIBLE_RE = re.compile("[\u00ad\u200b\u200c\u200d\u2060\ufeff]")
+
 _EMAIL_RE = re.compile(
-    r"(?<![\w.+-])[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}(?![\w.-])"
+    r"(?<![\w.+-])[\w.%+\-]+(?:@|%40|&#64;|&#x40;)[\w.\-]+\.[^\W\d_]{2,}(?![\w.-])"
 )
 _CURP_RE = re.compile(
     rf"(?<![A-Z0-9Ñ])[A-ZÑ]{{4}}\d{{6}}[HM](?:{_CURP_STATES})[A-ZÑ]{{3}}[A-Z0-9]\d(?![A-Z0-9])",
@@ -48,12 +54,31 @@ _CLAVE_RE = re.compile(
     re.IGNORECASE,
 )
 _RFC_RE = re.compile(
-    r"(?<![A-ZÑ&0-9])([A-ZÑ&]{3,4})[\s-]?(\d{6})[\s-]?([A-Z0-9]{3})(?![A-Z0-9])",
+    r"(?:(?<![A-ZÑ&0-9])|(?<=RFC))"
+    r"([A-ZÑ&]{3,4})[\s-]?(\d{6})[\s-]?([A-Z0-9]{3})(?![A-Z0-9])",
     re.IGNORECASE,
 )
-_CLABE_RE = re.compile(r"(?<!\d)\d{18}(?!\d)")
+_RFC_STEM_RE = re.compile(r"(?:(?<![A-ZÑ&0-9])|(?<=RFC))[A-ZÑ&]{4}\d{6}(?![A-Za-z0-9])")
+_CLABE_RE = re.compile(
+    r"(?<!\d)\d{18}(?!\d)"
+    r"|(?<!\d)(?<!\d[ \-])\d(?:[ \-]?\d){17}(?![ \-]?\d)"
+)
 _CARD_RE = re.compile(
-    r"(?<!\d)(?:\d{4}[\s\-]){3}\d{4}(?!\d)|(?<!\d)\d{15,16}(?!\d)"
+    r"(?<!\d)(?:\d{4}[\s.\-]){3}\d{4}(?!\d)"
+    r"|(?<!\d)\d{4}[\s.\-]\d{6}[\s.\-]\d{5}(?!\d)"
+    r"|(?<!\d)\d{15,16}(?!\d)"
+)
+_PHONE_SEP = r"[ .\-]"
+_PHONE_NATIONAL = (
+    r"(?:"
+    r"[2-9]\d{9}"
+    rf"|\(?[2-9]\d{{2}}\)?{_PHONE_SEP}\d{{3}}{_PHONE_SEP}\d{{4}}"
+    rf"|\(?[2-9]\d{{2}}\)?{_PHONE_SEP}\d{{3}}{_PHONE_SEP}\d{{2}}{_PHONE_SEP}\d{{2}}"
+    rf"|\(?[2-9]\d{{2}}\)?{_PHONE_SEP}\d{{7}}"
+    rf"|\(?[2-9]\d\)?{_PHONE_SEP}\d{{4}}{_PHONE_SEP}\d{{4}}"
+    rf"|\(?[2-9]\d\)?{_PHONE_SEP}\d{{8}}"
+    rf"|[2-9]\d(?:{_PHONE_SEP}\d{{2}}){{4}}"
+    r")"
 )
 _PHONE_RE = re.compile(
     r"(?<!\w)(?:"
@@ -61,6 +86,10 @@ _PHONE_RE = re.compile(
     r"|"
     r"(?:\+\s*52[\s.\-]*)?(?:1[\s.\-]*)?\(?\d{2,3}\)?(?:[\s.\-]+\d{4}){2}"
     r")(?!\d)"
+    r"|"
+    rf"(?<![\w.\-])(?<!\d ){_PHONE_NATIONAL}(?!{_PHONE_SEP}?\d)(?!\w)"
+    r"|"
+    rf"(?<![\w.\-])(?<!\d )521?{_PHONE_SEP}?{_PHONE_NATIONAL}(?!{_PHONE_SEP}?\d)(?!\w)"
 )
 
 
@@ -117,12 +146,7 @@ def _email_ok(_raw: str) -> bool:
 
 def _curp_ok(raw: str) -> bool:
     text = raw.upper()
-    if len(text) != 18 or not _valid_date(text[4:10]):
-        return False
-    try:
-        return _curp_digit(text[:17]) == text[17]
-    except ValueError:
-        return False
+    return len(text) == 18 and _valid_date(text[4:10])
 
 
 def _clave_ok(raw: str) -> bool:
@@ -140,9 +164,15 @@ def _rfc_ok(raw: str) -> bool:
     if not _valid_date(compact[letters:letters + 6]):
         return False
     try:
-        return _rfc_digit(compact[:-1]) == compact[-1]
+        if _rfc_digit(compact[:-1]) == compact[-1]:
+            return True
     except ValueError:
         return False
+    return not any(ch.isspace() for ch in raw) and compact[-1] in "0123456789A"
+
+
+def _rfc_stem_ok(raw: str) -> bool:
+    return _valid_date(raw[4:10])
 
 
 def _clabe_ok(raw: str) -> bool:
@@ -167,6 +197,7 @@ _RECOGNIZERS = (
     ("CURP", _CURP_RE, _curp_ok),
     ("CLAVE", _CLAVE_RE, _clave_ok),
     ("RFC", _RFC_RE, _rfc_ok),
+    ("RFC", _RFC_STEM_RE, _rfc_stem_ok),
     ("CLABE", _CLABE_RE, _clabe_ok),
     ("CARD", _CARD_RE, _card_ok),
     ("PHONE", _PHONE_RE, _phone_ok),
@@ -174,20 +205,38 @@ _RECOGNIZERS = (
 
 
 def _opaque_string(text: str) -> bool:
-    if text.startswith("data:"):
+    if _DATA_URI_RE.match(text):
         return True
-    if len(text) < 64 or "@" in text or any(ch.isspace() for ch in text):
+    if len(text) < _OPAQUE_MIN_CHARS or len(text) % 4:
         return False
-    return all(ch in _BASE64_CHARS for ch in text)
+    return "=" not in text.rstrip("=") and all(ch in _BASE64_CHARS for ch in text)
+
+
+def _plain_view(text: str) -> tuple[str, list[int] | None]:
+    if not _INVISIBLE_RE.search(text) and unicodedata.is_normalized("NFKC", text):
+        return text, None
+    pieces: list[str] = []
+    origins: list[int] = []
+    for index, ch in enumerate(text):
+        if ch in _INVISIBLE_CHARS:
+            continue
+        plain = unicodedata.normalize("NFKC", ch)
+        pieces.append(plain)
+        origins.extend([index] * len(plain))
+    return "".join(pieces), origins
 
 
 def _spans(text: str) -> list[tuple[int, int, str, str]]:
+    view, origins = _plain_view(text)
     found: list[tuple[int, int, str, str]] = []
     for kind, pattern, accept in _RECOGNIZERS:
-        for match in pattern.finditer(text):
-            raw = match.group(0)
-            if accept(raw):
-                found.append((match.start(), match.end(), kind, raw))
+        for match in pattern.finditer(view):
+            if not accept(match.group(0)):
+                continue
+            start, end = match.start(), match.end()
+            if origins is not None:
+                start, end = origins[start], origins[end - 1] + 1
+            found.append((start, end, kind, text[start:end]))
     found.sort(key=lambda item: (item[0], item[0] - item[1]))
     chosen: list[tuple[int, int, str, str]] = []
     cursor = 0
