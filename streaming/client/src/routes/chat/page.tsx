@@ -852,7 +852,7 @@ export default function ChatView() {
   }, []);
 
   return (
-    <main className="flex relative h-screen w-full overflow-hidden" style={{ backgroundColor: "var(--bg-color)" }}>
+    <main className="flex relative h-dvh w-full overflow-hidden" style={{ backgroundColor: "var(--bg-color)" }}>
       {userPreferences.background_image_source && (
         <img
           style={{ opacity: userPreferences.background_image_opacity }}
@@ -861,7 +861,7 @@ export default function ChatView() {
         />
       )}
       <Sidebar />
-      <div className="flex min-h-0 flex-col h-screen w-full md:mx-auto md:max-w-[900px] relative z-10 px-0 md:px-4 py-0 md:py-6 overflow-visible">
+      <div className="flex min-h-0 flex-col h-dvh w-full md:mx-auto md:max-w-[900px] relative z-10 px-0 md:px-4 py-0 md:py-6 overflow-visible">
         <ChatHeader
           hideAgents={isComplianceSurface}
           showAgents={isOwnConversation}

@@ -15,11 +15,11 @@ export function AppPage({
 }) {
   return (
     <main
-      className="flex relative h-screen w-full overflow-hidden"
+      className="flex relative h-dvh w-full overflow-hidden"
       style={{ backgroundColor: "var(--bg-color)" }}
     >
       <Sidebar />
-      <div className="flex min-h-0 min-w-0 flex-col h-screen w-full relative z-10 overflow-hidden">
+      <div className="flex min-h-0 min-w-0 flex-col h-dvh w-full relative z-10 overflow-hidden">
         <AppHeader title={title} right={right} flush edgeToEdge />
         <div
           className={
