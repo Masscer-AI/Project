@@ -1,0 +1,29 @@
+# Live voice
+
+A person talks out loud with one agent in the web chat. A fast voice model (OpenAI Live API) does the talking. It never answers questions itself: every question or request goes to the conversation's agent as a normal agent task, and the voice says the agent's answer when it arrives.
+
+## Rules
+
+- **Who can use it:** users with the `live-voice-chat` feature flag, in the web chat only. It is not in the widget or WhatsApp.
+- **Which agents:** exactly one selected conversational agent. Platform and compliance assistants can't be used.
+- **Models:** the live model, its voice and the helper ("delegate") model are the same for everyone. They are constants in `server/api/ai_layers/live_voice.py`. The agent's own model and tools are unchanged, so an agent on a Gemini model works.
+- **Hand-off:** the delegate model has one tool, `send_to_agent`. It starts the same agent task a typed message starts, with the person's own token, so the same access rules apply. The task text becomes a user message in the conversation and the agent's reply becomes an assistant message. Small talk is not saved.
+- **One task at a time:** a request made while a task runs waits in the live session and starts when the first one finishes.
+- **Answers:** the session hears about a finished task from the Redis `notifications` channel (`agent_loop_finished`, or an `error` on `agent_events_channel`). It waits for a pause before speaking it. If the session has ended, the answer is only in the chat.
+- **Limits:** a session ends after 2 minutes with no speech and no running task, and after 60 minutes in any case. Starting a second session in the same conversation ends the first.
+- **Billing:** Masscer's OpenAI key pays. When a session ends, the streaming server reports its length and the delegate model's tokens to Django, which charges the conversation's organization (`live_voice` and `llm_interaction` consumption). Per-minute prices are in `LIVE_MODEL_PRICING_USD_PER_MINUTE`. A blocked subscription or empty wallet refuses the session before it starts.
+- **Setup:** the streaming server needs `OPENAI_API_KEY`, and both servers need the same `INTERNAL_MCP_INTROSPECT_TOKEN`. Without them the session is refused as unavailable, so that no unbilled session can run.
+
+## Testing
+
+Backend rules: `./taskfile.sh test api.ai_layers.tests_live_voice --keepdb`.
+
+The session itself needs the real OpenAI Live API. Connect a WebSocket client to `/live/ws`, send `{"type": "start", "token", "conversation_id", "agent_slug", "timezone", "locale"}`, then stream 16 kHz mono 16-bit PCM in binary frames (speech made with the speech API works). Expect `ready`, `line`, `task` and `ended` events and binary audio back. Each run costs real money.
+
+## Known Gaps
+
+- A running task can't be changed or stopped by voice.
+- A finished task is matched to the live session by conversation only. A typed message sent in the same conversation while a voice task runs can be spoken as that task's answer.
+- The live transcript is not saved, and there is no record of a live session besides its charges.
+- Billing is checked only when the session starts.
+- There are no automated tests for the streaming server's session code or the browser audio code.

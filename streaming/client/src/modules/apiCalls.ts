@@ -2192,6 +2192,25 @@ export const generateAudio = async (data: TGenerateAudioData) => {
   return makeAuthenticatedRequest("POST", "/v1/tools/audio_generator/", data);
 };
 
+export type TLiveVoiceOptions = {
+  default_model: string;
+  default_voice: string;
+  models: { id: string; name: string }[];
+  voices: {
+    id: string;
+    name: string;
+    accent: string | null;
+    gender: string | null;
+  }[];
+};
+
+export const getLiveVoiceOptions = async () => {
+  return makeAuthenticatedRequest<TLiveVoiceOptions>(
+    "GET",
+    "/v1/ai_layers/live/options/"
+  );
+};
+
 export const getVoices = async () => {
   return makeAuthenticatedRequest<TVoiceCatalogEntry[]>("GET", "/v1/voices/");
 };

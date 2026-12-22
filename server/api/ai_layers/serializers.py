@@ -172,6 +172,8 @@ class AgentSerializer(serializers.ModelSerializer):
             "max_tokens",
             "llm",
             "reasoning_level",
+            "live_model",
+            "live_voice",
             "conversation_title_prompt",
             "pre_approved_tools",
             "created_at",
@@ -198,6 +200,20 @@ class AgentSerializer(serializers.ModelSerializer):
                 seen.add(name)
                 names.append(name)
         return names
+
+    def validate_live_model(self, value):
+        from api.ai_layers.live_voice import LIVE_MODELS
+
+        if value and value not in LIVE_MODELS:
+            raise serializers.ValidationError("Unknown live model.")
+        return value
+
+    def validate_live_voice(self, value):
+        from api.ai_layers.live_voice import LIVE_VOICE_IDS
+
+        if value and value not in LIVE_VOICE_IDS:
+            raise serializers.ValidationError("Unknown live voice.")
+        return value
 
     def validate_reasoning_level(self, value):
         level = (value or "").strip().lower()

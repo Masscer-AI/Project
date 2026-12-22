@@ -17,4 +17,5 @@ dependencies = [
     "httpx",
     "mcp>=1.27,<2",
     "uvicorn",
+    "websockets>=17.4",
 ]

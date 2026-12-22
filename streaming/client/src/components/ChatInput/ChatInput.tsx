@@ -7,6 +7,7 @@ import { Thumbnail } from "../Thumbnail/Thumbnail";
 import { useTranslation } from "react-i18next";
 import { updateAgent } from "../../modules/apiCalls";
 import { SpeechHandler } from "../SpeechHandler/SpeechHandler";
+import { LiveVoice } from "../LiveVoice/LiveVoice";
 import { WebsiteFetcher } from "../WebsiteFetcher/WebsiteFetcher";
 import { DriveFilePicker } from "../DriveFilePicker/DriveFilePicker";
 import { ExistingFilePicker } from "./ExistingFilePicker";
@@ -327,6 +328,11 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
   const [textPrompt, setTextPrompt] = useState(initialInput);
   const isTranscribeEnabled = useIsFeatureEnabled("transcribe-on-chat");
+  const isLiveVoiceEnabled = useIsFeatureEnabled("live-voice-chat");
+  const liveVoiceAgent =
+    chatState.selectedAgents.length === 1
+      ? agents.find((a) => a.slug === chatState.selectedAgents[0]) ?? null
+      : null;
 
   useEffect(() => {
     setTextPrompt(initialInput);
@@ -648,6 +654,15 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               {isTranscribeEnabled && (
                 <SpeechHandler onTranscript={handleAudioTranscript} />
               )}
+              {isLiveVoiceEnabled &&
+                conversationId &&
+                composerMode !== "human" &&
+                !isLockedMasscerChat && (
+                  <LiveVoice
+                    conversationId={conversationId}
+                    agent={liveVoiceAgent}
+                  />
+                )}
               {showStopButton ? (
                 <ActionIcon
                   onClick={handleCancelAgentTask}

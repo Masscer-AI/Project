@@ -159,6 +159,11 @@ VIDEO_MODEL_PRICING_USD_PER_SECOND = {
     "gemini-omni-1.1-flash-preview": 0.10136,
 }
 
+LIVE_MODEL_PRICING_USD_PER_MINUTE = {
+    "gpt-live-1": 0.05,
+    "gpt-live-1.2": 0.05,
+}
+
 def calculate_consumption_image_generation(model_slug: str) -> float:
     price = IMAGE_MODEL_PRICING_USD.get(model_slug)
     if price is None:
@@ -210,6 +215,22 @@ def register_video_generation(user_id, model_slug, duration_seconds, organizatio
     except Exception as e:
         print(e, "exception trying to register video generation for user", user_id)
         return False
+
+def register_live_session(user_id, live_model, seconds, organization_id=None):
+    price_per_minute = LIVE_MODEL_PRICING_USD_PER_MINUTE.get(live_model)
+    if price_per_minute is None:
+        raise ValueError(f"No pricing configured for live model '{live_model}'")
+
+    consumption_amount = Decimal(str(price_per_minute)) * Decimal(str(seconds)) / 60
+    complete_consumption = apply_winning_rate_to_consumption(consumption_amount)
+    compute_units_amount = convert_usd_to_currency(complete_consumption, "compute-unit")
+
+    return register_consumption(
+        user_id,
+        compute_units_amount,
+        "live_voice",
+        organization_id=organization_id,
+    )
 
 def register_llm_interaction(user_id, input_tokens, output_tokens, model_slug, organization_id=None):
     try:

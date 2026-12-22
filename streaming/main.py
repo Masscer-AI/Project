@@ -7,6 +7,7 @@ from server.redis_manager import listen_to_notifications
 
 from contextlib import asynccontextmanager
 from server.routes import router
+from server.live.routes import router as live_router
 from server.socket import sio
 from server.mcp.server import handle_streamable_http, mcp_lifespan
 from server.mcp.resource_auth import wrap_mcp_app
@@ -59,6 +60,7 @@ sio_asgi_app = socketio.ASGIApp(socketio_server=sio, other_asgi_app=app)
 AUDIO_DIR = "audios"
 os.makedirs(AUDIO_DIR, exist_ok=True)
 
+app.include_router(live_router)
 app.include_router(router)
 app.mount("/assets", StaticFiles(directory="client/dist/assets"), name="static")
 SOUNDS_DIR = os.path.join("client", "dist", "sounds")

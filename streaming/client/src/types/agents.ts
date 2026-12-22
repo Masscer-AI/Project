@@ -59,6 +59,8 @@ export type TAgent = {
   llm: TLLM;
   default_voice_id?: string | null;
   reasoning_level?: string;
+  live_model?: string;
+  live_voice?: string;
   profile_picture_url?: string;
   system_prompt: string;
   conversation_title_prompt?: string;

@@ -60,6 +60,7 @@ class Consumption(models.Model):
             ("speech_synthesis", "Speech Synthesis"),
             ("transcription", "Transcription"),
             ("document_generation", "Document Generation"),
+            ("live_voice", "Live Voice"),
         ],
     )
     description = models.TextField(null=True, blank=True)

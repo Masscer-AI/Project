@@ -3,6 +3,8 @@ import redis
 import asyncio
 import json
 
+from .live import registry as live_registry
+
 CHANNEL_NAME = "notifications"
 
 REDIS_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
@@ -26,6 +28,10 @@ async def listen_to_notifications():
                 if route_id_to_emit is None:
                     route_id_to_emit = decoded_message.get("user_id", None)
                 event_type = decoded_message.get("event_type", None)
+
+                live_registry.agent_event(
+                    event_type, decoded_message.get("message") or {}
+                )
 
                 if route_id_to_emit and event_type:
                     route_ids_to_socket_id_raw = r.get("route_id_to_socket_id")

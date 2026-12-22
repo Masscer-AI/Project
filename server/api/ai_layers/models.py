@@ -166,6 +166,8 @@ class Agent(models.Model):
         LanguageModel, on_delete=models.SET_NULL, null=True, blank=True
     )
     reasoning_level = models.CharField(max_length=20, blank=True, default="")
+    live_model = models.CharField(max_length=50, blank=True, default="")
+    live_voice = models.CharField(max_length=50, blank=True, default="")
 
     model_provider = models.CharField(
         max_length=20, choices=MODEL_PROVIDER_CHOICES, default="openai"

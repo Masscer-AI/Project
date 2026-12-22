@@ -21,7 +21,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { createLLM, deleteLLM, updateAgent, regenerateAgentDescription, makeAuthenticatedRequest, getUserOrganizations, getOrganizationRoles, getVoices, previewVoice, isLockedMasscerAgent, isPlatformAssistant, isComplianceAssistant, restartComplianceConversation } from "../../modules/apiCalls";
+import { createLLM, deleteLLM, updateAgent, regenerateAgentDescription, makeAuthenticatedRequest, getUserOrganizations, getOrganizationRoles, getVoices, getLiveVoiceOptions, TLiveVoiceOptions, previewVoice, isLockedMasscerAgent, isPlatformAssistant, isComplianceAssistant, restartComplianceConversation } from "../../modules/apiCalls";
 import { TConversation } from "../../types";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -360,6 +360,7 @@ const AgentConfigForm = ({ agent, onSave, onDelete }: TAgentConfigProps) => {
   const canManageAgents = useIsFeatureEnabled("edit-organization-agent");
   const canAddLlm = useIsFeatureEnabled("manage-llm");
   const canSetOwnership = useIsFeatureEnabled("set-agent-ownership");
+  const isLiveVoiceEnabled = useIsFeatureEnabled("live-voice-chat");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [regeneratingDescription, setRegeneratingDescription] = useState(false);
   const [addLlmOpened, { open: openAddLlm, close: closeAddLlm }] = useDisclosure(false);
@@ -417,6 +418,8 @@ const AgentConfigForm = ({ agent, onSave, onDelete }: TAgentConfigProps) => {
     conversation_title_prompt: agent.conversation_title_prompt || "",
     pre_approved_tools: agent.pre_approved_tools || [],
     reasoning_level: agent.reasoning_level || "",
+    live_model: agent.live_model || "",
+    live_voice: agent.live_voice || "",
     llm: agent.llm || {
       name: "",
       provider: "",
@@ -585,6 +588,27 @@ const AgentConfigForm = ({ agent, onSave, onDelete }: TAgentConfigProps) => {
       .then((list) => setVoices(list || []))
       .catch(() => setVoices([]));
   }, []);
+
+  const [liveOptions, setLiveOptions] = useState<TLiveVoiceOptions | null>(null);
+
+  useEffect(() => {
+    if (!isLiveVoiceEnabled) return;
+    getLiveVoiceOptions()
+      .then((options) => setLiveOptions(options ?? null))
+      .catch(() => setLiveOptions(null));
+  }, [isLiveVoiceEnabled]);
+
+  const liveModelOptions = (liveOptions?.models || []).map((model) => ({
+    value: model.id === liveOptions?.default_model ? "" : model.id,
+    label: model.name,
+  }));
+  const liveVoiceOptions = (liveOptions?.voices || []).map((voice) => ({
+    value: voice.id === liveOptions?.default_voice ? "" : voice.id,
+    label:
+      voice.accent && voice.gender
+        ? `${voice.name} · ${t(`live-voice-accent-${voice.accent}`)}, ${t(`live-voice-gender-${voice.gender}`)}`
+        : voice.name,
+  }));
 
   const stopVoicePreview = () => {
     const el = voicePreviewAudioRef.current;
@@ -820,6 +844,31 @@ const AgentConfigForm = ({ agent, onSave, onDelete }: TAgentConfigProps) => {
           </ActionIcon>
         </Tooltip>
       </Group>
+
+      {liveOptions && !isLockedMasscerAgent(agent) && (
+        <Group grow align="flex-start">
+          <NativeSelect
+            label={t("live-voice-model")}
+            description={t("live-voice-model-description")}
+            data={liveModelOptions}
+            value={formState.live_model || ""}
+            onChange={(e) => {
+              const val = e.currentTarget.value;
+              setFormState((prev) => ({ ...prev, live_model: val }));
+            }}
+          />
+          <NativeSelect
+            label={t("live-voice-voice")}
+            description={t("live-voice-voice-description")}
+            data={liveVoiceOptions}
+            value={formState.live_voice || ""}
+            onChange={(e) => {
+              const val = e.currentTarget.value;
+              setFormState((prev) => ({ ...prev, live_voice: val }));
+            }}
+          />
+        </Group>
+      )}
 
       <div>
         <Text size="sm" fw={500} mb={4}>

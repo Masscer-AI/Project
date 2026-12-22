@@ -16,6 +16,7 @@ from .views import (
     agent_tool_groups,
     regenerate_agent_description_view,
 )
+from .live_views import live_session, live_usage, live_voice_options
 from .mcp_views import (
     mcp_list_agents,
     mcp_run_agent,
@@ -52,6 +53,9 @@ urlpatterns = [
         ComposerContextView.as_view(),
         name="composer_context",
     ),
+    path("live/session/", live_session, name="live_session"),
+    path("live/usage/", live_usage, name="live_usage"),
+    path("live/options/", live_voice_options, name="live_voice_options"),
     path("agent-task/platform/", PlatformAgentTaskView.as_view(), name="agent_task_platform"),
     path("agent-task/compliance/", ComplianceAgentTaskView.as_view(), name="agent_task_compliance"),
     path(
