@@ -2073,7 +2073,7 @@
   "organization-timezone": "Zona horaria de la organización",
   "organization-timezone-description": "Se usa para programación, herramientas de calendario del agente y contexto horario de la organización.",
   "organization-watermark": "Marca de agua en documentos generados",
-  "organization-watermark-description": "Agrega el logo de tu organización y el texto de abajo en la esquina superior derecha de cada página de los archivos Word y PDF que crea la IA.",
+  "organization-watermark-description": "Agrega el logo de tu organización y el texto de abajo en la esquina superior derecha de cada página de los nuevos documentos de Word y archivos PDF de Gamma que crea la IA. No se agrega a los archivos de PowerPoint de Gamma, a los archivos de Excel, CSV u otros archivos de texto, a los PDF del centro de cumplimiento, a los documentos firmados, a los archivos que suben las personas ni a los archivos creados antes de activarla.",
   "organization-watermark-text": "Texto de la marca de agua",
   "organization-watermark-text-description": "Opcional. Si lo dejas vacío y no hay logo, se usa el nombre de la organización.",
   "organization-watermark-text-placeholder": "Por ejemplo: Confidencial",

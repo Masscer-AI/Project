@@ -2071,7 +2071,7 @@
   "organization-timezone": "Organization timezone",
   "organization-timezone-description": "Used for scheduling, calendar agent tools, and organization-wide time context.",
   "organization-watermark": "Watermark on generated documents",
-  "organization-watermark-description": "Adds your organization's logo and the text below to the top-right corner of every page of the Word and PDF files the AI creates.",
+  "organization-watermark-description": "Adds your organization's logo and the text below to the top-right corner of every page of new Word documents and Gamma PDF files that the AI creates. It isn't added to Gamma PowerPoint files, Excel, CSV or other text files, compliance hub PDFs, signed documents, files people upload, or files created before you turn it on.",
   "organization-watermark-text": "Watermark text",
   "organization-watermark-text-description": "Optional. If you leave it empty and there's no logo, the organization's name is used.",
   "organization-watermark-text-placeholder": "For example: Confidential",
