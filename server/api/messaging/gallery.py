@@ -17,6 +17,7 @@ from api.messaging.attachment_access import (
 )
 from api.messaging.attachment_urls import absolute_file_url_for_attachment
 from api.messaging.models import Message, MessageAttachment, attachment_display_name
+from api.utils.watermark import delete_clean_original
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +234,7 @@ def _delete_attachment_file(attachment: MessageAttachment) -> None:
             attachment.file.delete(save=False)
         except Exception:
             logger.exception("Failed to delete gallery attachment file %s", attachment.id)
+    delete_clean_original(attachment)
 
 def delete_gallery_attachment(*, user, attachment_id) -> dict:
     """

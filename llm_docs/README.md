@@ -20,6 +20,7 @@ Documentation written for AI assistants (Claude Code, Cursor, etc.) working on t
 | `conventions.md` | Code style, user-facing text, migrations, feature flags, and checklists for adding tools, pages, and WhatsApp templates |
 | `testing.md` | Writing and running backend tests, and checking changes in the running dev app |
 | `pld.md` | PLD rules: who goes first, run history, and what gets frozen when a run finishes |
+| `watermark.md` | Watermark rules: per file type settings, defaults, metadata, clean originals, and what is never marked |
 | `live_voice.md` | Live voice in the web chat: who can use it, the hand-off to the agent, limits, billing, and setup |
 
 ## How to maintain

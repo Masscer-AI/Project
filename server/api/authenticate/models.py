@@ -228,6 +228,11 @@ class Organization(models.Model):
         help_text="When true, generated DOCX and PDF files carry the organization's logo and watermark text.",
     )
     watermark_text = models.CharField(max_length=80, blank=True, default="")
+    watermark_settings = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Per file type watermark mode and position. Missing keys use the defaults in api.utils.watermark.",
+    )
     language_model_list = models.ForeignKey(
         "ai_layers.LanguageModelList",
         on_delete=models.SET_NULL,

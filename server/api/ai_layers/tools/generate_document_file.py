@@ -64,7 +64,7 @@ def _generate_document_file_impl(
 
     from api.messaging.models import Conversation, MessageAttachment
     from api.utils.document_tools import convert_document_string_to_docx_bytes
-    from api.utils.watermark import watermark_docx_for_organization
+    from api.utils.watermark import watermark_file_for_organization
 
     try:
         conversation = Conversation.objects.select_related(
@@ -81,7 +81,7 @@ def _generate_document_file_impl(
         logger.exception("generate_document_file conversion failed")
         raise ValueError(f"Document conversion failed: {e}") from e
 
-    docx_bytes = watermark_docx_for_organization(docx_bytes, conversation.organization)
+    docx_bytes = watermark_file_for_organization(docx_bytes, "docx", conversation.organization)
 
     fname = (output_filename or "document.docx").strip()
     if not fname.lower().endswith(".docx"):

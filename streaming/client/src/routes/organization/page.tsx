@@ -37,6 +37,8 @@ import {
 import { API_URL } from "../../modules/constants";
 import {
   TOrganization,
+  TWatermarkFileType,
+  TWatermarkSettings,
   TOrganizationBilling,
   TOrganizationMember,
   TOrganizationInvite,
@@ -134,6 +136,30 @@ const ORGANIZATION_TAB_VALUES = [
 ] as const;
 
 export type OrganizationTab = (typeof ORGANIZATION_TAB_VALUES)[number];
+
+const WATERMARK_FILE_TYPES: TWatermarkFileType[] = ["image", "pdf", "docx", "pptx", "xlsx"];
+const WATERMARK_MODES = ["off", "metadata", "visible"] as const;
+const WATERMARK_POSITIONS = ["top_left", "top_right", "bottom_left", "bottom_right"] as const;
+const WATERMARK_CONTENTS = ["logo_and_text", "logo", "text"] as const;
+const DEFAULT_WATERMARK_SETTINGS: TWatermarkSettings = {
+  content: "logo_and_text",
+  image: { mode: "off", position: "bottom_right" },
+  pdf: { mode: "visible", position: "top_right" },
+  docx: { mode: "visible", position: "top_right" },
+  pptx: { mode: "off", position: "top_right" },
+  xlsx: { mode: "off" },
+};
+
+function organizationFormValues(org: TOrganization | null) {
+  return {
+    name: org?.name || "",
+    description: org?.description || "",
+    timezone: org?.timezone || DEFAULT_ORGANIZATION_TIMEZONE,
+    watermark_enabled: Boolean(org?.watermark_enabled),
+    watermark_text: org?.watermark_text || "",
+    watermark_settings: org?.watermark_settings || DEFAULT_WATERMARK_SETTINGS,
+  };
+}
 
 export function parseOrganizationActiveTab(
   searchParams: URLSearchParams
@@ -404,15 +430,7 @@ export default function OrganizationPage() {
     capabilities: [] as string[],
   });
 
-  const orgForm = useForm({
-    initialValues: {
-      name: "",
-      description: "",
-      timezone: DEFAULT_ORGANIZATION_TIMEZONE,
-      watermark_enabled: false,
-      watermark_text: "",
-    },
-  });
+  const orgForm = useForm({ initialValues: organizationFormValues(null) });
   const timezoneOptions = React.useMemo(() => getOrganizationTimezoneOptions(), []);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [deleteLogo, setDeleteLogo] = useState(false);
@@ -491,13 +509,7 @@ export default function OrganizationPage() {
 
   useEffect(() => {
     if (org) {
-      orgForm.setValues({
-        name: org.name,
-        description: org.description || "",
-        timezone: org.timezone || DEFAULT_ORGANIZATION_TIMEZONE,
-        watermark_enabled: Boolean(org.watermark_enabled),
-        watermark_text: org.watermark_text || "",
-      });
+      orgForm.setValues(organizationFormValues(org));
       orgForm.resetDirty();
       setLogoFile(null);
       setDeleteLogo(false);
@@ -1240,20 +1252,6 @@ export default function OrganizationPage() {
                       data={timezoneOptions}
                       {...orgForm.getInputProps("timezone")}
                     />
-                    <Switch
-                      label={t("organization-watermark")}
-                      description={t("organization-watermark-description")}
-                      {...orgForm.getInputProps("watermark_enabled", { type: "checkbox" })}
-                    />
-                    {orgForm.values.watermark_enabled && (
-                      <TextInput
-                        label={t("organization-watermark-text")}
-                        description={t("organization-watermark-text-description")}
-                        placeholder={t("organization-watermark-text-placeholder")}
-                        maxLength={80}
-                        {...orgForm.getInputProps("watermark_text")}
-                      />
-                    )}
                     <Group gap="sm">
                       <Button
                         leftSection={<IconDeviceFloppy size={16} />}
@@ -1268,13 +1266,7 @@ export default function OrganizationPage() {
                         variant="default"
                         disabled={!isOrgDirty}
                         onClick={() => {
-                          orgForm.setValues({
-                            name: org.name,
-                            description: org.description || "",
-                            timezone: org.timezone || DEFAULT_ORGANIZATION_TIMEZONE,
-                            watermark_enabled: Boolean(org.watermark_enabled),
-                            watermark_text: org.watermark_text || "",
-                          });
+                          orgForm.setValues(organizationFormValues(org));
                           orgForm.resetDirty();
                           setLogoFile(null);
                           setDeleteLogo(false);
@@ -1283,6 +1275,93 @@ export default function OrganizationPage() {
                         {t("cancel")}
                       </Button>
                     </Group>
+                  </Stack>
+                </Card>
+
+                <Card withBorder p="lg">
+                  <Title order={4} mb="md">
+                    {t("organization-watermark-title")}
+                  </Title>
+                  <Stack gap="md">
+                    <Switch
+                      label={t("organization-watermark")}
+                      description={t("organization-watermark-description")}
+                      {...orgForm.getInputProps("watermark_enabled", { type: "checkbox" })}
+                    />
+                    {orgForm.values.watermark_enabled && (
+                      <>
+                        <TextInput
+                          label={t("organization-watermark-text")}
+                          description={t("organization-watermark-text-description")}
+                          placeholder={t("organization-watermark-text-placeholder")}
+                          maxLength={80}
+                          {...orgForm.getInputProps("watermark_text")}
+                        />
+                        <Select
+                          label={t("organization-watermark-content")}
+                          description={t("organization-watermark-content-description")}
+                          allowDeselect={false}
+                          data={WATERMARK_CONTENTS.map((value) => ({
+                            value,
+                            label: t(`organization-watermark-content-${value}`),
+                          }))}
+                          {...orgForm.getInputProps("watermark_settings.content")}
+                        />
+                        <Divider
+                          label={t("organization-watermark-by-file-type")}
+                          labelPosition="left"
+                        />
+                        {WATERMARK_FILE_TYPES.map((fileType) => {
+                          const metadataOnly = fileType === "xlsx";
+                          const positionKey = fileType === "docx" ? "docx-" : "";
+                          return (
+                            <Group key={fileType} gap="sm" align="flex-start" grow>
+                              <Select
+                                label={t(`organization-watermark-type-${fileType}`)}
+                                description={
+                                  metadataOnly ? t("organization-watermark-xlsx-hint") : undefined
+                                }
+                                allowDeselect={false}
+                                data={WATERMARK_MODES.filter(
+                                  (mode) => !metadataOnly || mode !== "visible"
+                                ).map((value) => ({
+                                  value,
+                                  label: t(`organization-watermark-mode-${value}`),
+                                }))}
+                                {...orgForm.getInputProps(`watermark_settings.${fileType}.mode`)}
+                              />
+                              {!metadataOnly && (
+                                <Select
+                                  label={t("organization-watermark-position")}
+                                  allowDeselect={false}
+                                  disabled={
+                                    orgForm.values.watermark_settings[fileType].mode !== "visible"
+                                  }
+                                  data={WATERMARK_POSITIONS.map((value) => ({
+                                    value,
+                                    label: t(`organization-watermark-position-${positionKey}${value}`),
+                                  }))}
+                                  {...orgForm.getInputProps(
+                                    `watermark_settings.${fileType}.position`
+                                  )}
+                                />
+                              )}
+                            </Group>
+                          );
+                        })}
+                        <Text size="xs" c="dimmed">
+                          {t("organization-watermark-notes")}
+                        </Text>
+                      </>
+                    )}
+                    <Button
+                      leftSection={<IconDeviceFloppy size={16} />}
+                      onClick={handleSaveOrgSettings}
+                      loading={savingOrg}
+                      disabled={!isOrgDirty}
+                    >
+                      {t("save")}
+                    </Button>
                   </Stack>
                 </Card>
 

@@ -312,10 +312,9 @@ def _generate_gamma_attachment_impl(
             "Ensure exportAs was set on the request."
         )
     raw = _download_export(export_url)
-    if export_format == "pdf":
-        from api.utils.watermark import watermark_pdf_for_organization
+    from api.utils.watermark import watermark_file_for_organization
 
-        raw = watermark_pdf_for_organization(raw, conversation.organization)
+    raw = watermark_file_for_organization(raw, export_format, conversation.organization)
 
     user = None
     if user_id is not None:

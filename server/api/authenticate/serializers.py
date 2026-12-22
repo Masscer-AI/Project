@@ -23,6 +23,7 @@ from .phone_numbers import (
 from rest_framework.exceptions import ValidationError
 from django.db import transaction
 from api.whatsapp.template_send import sanitize_template_text_param
+from api.utils.watermark import resolve_watermark_settings
 
 class SignupSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=8)
@@ -312,6 +313,7 @@ class UserSerializer(serializers.ModelSerializer):
 
 class OrganizationSerializer(serializers.ModelSerializer):
     logo_url = serializers.SerializerMethodField()
+    watermark_settings = serializers.SerializerMethodField()
     
     class Meta:
         model = Organization
@@ -325,6 +327,7 @@ class OrganizationSerializer(serializers.ModelSerializer):
             "logo_url",
             "watermark_enabled",
             "watermark_text",
+            "watermark_settings",
             "created_at",
             "updated_at",
         ]
@@ -334,6 +337,9 @@ class OrganizationSerializer(serializers.ModelSerializer):
         if obj.logo:
             return obj.logo.url
         return None
+
+    def get_watermark_settings(self, obj):
+        return resolve_watermark_settings(obj.watermark_settings)
 
 class CredentialsManagerSerializer(serializers.ModelSerializer):
     class Meta:
@@ -353,6 +359,7 @@ class CredentialsManagerSerializer(serializers.ModelSerializer):
 class BigOrganizationSerializer(serializers.ModelSerializer):
     credentials = serializers.SerializerMethodField()
     logo_url = serializers.SerializerMethodField()
+    watermark_settings = serializers.SerializerMethodField()
     can_manage = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
     has_compliance_assistant = serializers.SerializerMethodField()
@@ -370,6 +377,7 @@ class BigOrganizationSerializer(serializers.ModelSerializer):
             "logo_url",
             "watermark_enabled",
             "watermark_text",
+            "watermark_settings",
             "created_at",
             "updated_at",
             "credentials",
@@ -388,7 +396,10 @@ class BigOrganizationSerializer(serializers.ModelSerializer):
         if obj.logo:
             return obj.logo.url
         return None
-    
+
+    def get_watermark_settings(self, obj):
+        return resolve_watermark_settings(obj.watermark_settings)
+
     def get_is_owner(self, obj):
         """Verifica si el usuario actual es el owner de la organización"""
         request = self.context.get('request')

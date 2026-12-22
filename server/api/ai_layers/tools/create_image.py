@@ -25,6 +25,12 @@ from openai import OpenAI
 from pydantic import BaseModel, Field
 
 from api.privacy.gate import generate_content, images_edit, images_generate
+from api.utils.watermark import (
+    apply_image_watermark,
+    clean_original_path,
+    get_organization_watermark,
+    save_clean_original,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -184,7 +190,7 @@ def _generate_image_openai(
     client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 
     if guidance_attachments:
-        image_files = [open(att.file.path, "rb") for att in guidance_attachments]
+        image_files = [open(clean_original_path(att), "rb") for att in guidance_attachments]
         try:
             resp = images_edit(client, 
                 model=model,
@@ -234,7 +240,7 @@ def _generate_image_google(
         parts = []
         for att in guidance_attachments:
             try:
-                with open(att.file.path, "rb") as f:
+                with open(clean_original_path(att), "rb") as f:
                     image_bytes = f.read()
                 parts.append(
                     genai_types.Part.from_bytes(
@@ -356,12 +362,16 @@ def _create_image_impl(
         except Exception:
             pass
 
+    watermark = get_organization_watermark(conversation.organization, "image")
     attachment = MessageAttachment.objects.create(
         conversation=conversation,
         user=user,
         agent=agent_obj,
         kind="file",
-        file=ContentFile(raw, name=_guess_filename(prompt, content_type)),
+        file=ContentFile(
+            apply_image_watermark(raw, watermark) if watermark else raw,
+            name=_guess_filename(prompt, content_type),
+        ),
         content_type=content_type,
         metadata={
             "prompt": prompt,
@@ -370,6 +380,9 @@ def _create_image_impl(
             "source_image_url": source_image_url,
         },
     )
+
+    if watermark and watermark.visible:
+        save_clean_original(attachment, raw)
 
     if user_id is not None:
         try:

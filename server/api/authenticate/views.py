@@ -982,6 +982,16 @@ class OrganizationView(View):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             organization.watermark_text = watermark_text
+        if 'watermark_settings' in payload and (is_owner or can_manage):
+            from api.utils.watermark import validate_watermark_settings
+
+            raw_settings = payload['watermark_settings']
+            try:
+                if isinstance(raw_settings, str):
+                    raw_settings = json.loads(raw_settings)
+                organization.watermark_settings = validate_watermark_settings(raw_settings)
+            except ValueError as e:
+                return JsonResponse({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         
         if delete_logo:
             print(f">>> DELETING LOGO for organization {organization_id}")
@@ -1000,7 +1010,7 @@ class OrganizationView(View):
             organization.logo = None
             print(f"After setting None: organization.logo = {organization.logo}")
             
-            organization.save(update_fields=['logo', 'name', 'description', 'timezone', 'watermark_enabled', 'watermark_text', 'updated_at'])
+            organization.save(update_fields=['logo', 'name', 'description', 'timezone', 'watermark_enabled', 'watermark_text', 'watermark_settings', 'updated_at'])
             print(f"After save: organization.logo = {organization.logo}")
             _sync_tenant_favicon(organization)
             

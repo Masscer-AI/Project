@@ -1757,6 +1757,7 @@ export type TOrganizationData = {
   timezone?: string;
   watermark_enabled?: boolean;
   watermark_text?: string;
+  watermark_settings?: import("../types").TWatermarkSettings;
 };
 
 export type TUpdateOrganizationOptions = {
@@ -2130,6 +2131,9 @@ export const updateOrganization = async (
     }
     if (data.watermark_text !== undefined) {
       formData.append("watermark_text", data.watermark_text);
+    }
+    if (data.watermark_settings !== undefined) {
+      formData.append("watermark_settings", JSON.stringify(data.watermark_settings));
     }
     formData.append("delete_logo", shouldDeleteLogo ? "true" : "false");
     

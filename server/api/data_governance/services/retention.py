@@ -8,6 +8,7 @@ from django.utils import timezone
 from api.data_governance.models import DataPurgeLog, OrganizationDataPolicy
 from api.messaging.models import Conversation, MessageAttachment
 from api.messaging.organization_scope import organization_conversations_q
+from api.utils.watermark import delete_clean_original
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +19,7 @@ def _delete_attachment_file(attachment: MessageAttachment) -> None:
             attachment.file.delete(save=False)
         except Exception:
             logger.exception("Failed to delete attachment file %s", attachment.id)
+    delete_clean_original(attachment)
 
 
 def purge_deleted_conversations_for_org(policy: OrganizationDataPolicy) -> int:

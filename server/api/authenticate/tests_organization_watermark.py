@@ -101,3 +101,61 @@ class OrganizationWatermarkUpdateTests(TestCase):
         org_data = next(o for o in response.json() if o["id"] == str(self.org.id))
         self.assertTrue(org_data["watermark_enabled"])
         self.assertEqual(org_data["watermark_text"], "Borrador")
+
+    def test_owner_can_save_settings_per_file_type(self):
+        response = self._put_org(
+            self.owner_token,
+            {
+                "watermark_settings": {
+                    "content": "logo",
+                    "image": {"mode": "visible", "position": "bottom_left"},
+                    "xlsx": {"mode": "metadata"},
+                }
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        settings = response.json()["watermark_settings"]
+        self.assertEqual(settings["content"], "logo")
+        self.assertEqual(settings["image"], {"mode": "visible", "position": "bottom_left"})
+        self.assertEqual(settings["xlsx"], {"mode": "metadata"})
+        self.assertEqual(settings["docx"], {"mode": "visible", "position": "top_right"})
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.watermark_settings, settings)
+
+    def test_multipart_settings_arrive_as_json_text(self):
+        response = self.client.put(
+            f"/v1/auth/organizations/{self.org.id}/",
+            data=encode_multipart(
+                BOUNDARY,
+                {
+                    "name": self.org.name,
+                    "delete_logo": "false",
+                    "watermark_settings": json.dumps({"pptx": {"mode": "visible"}}),
+                },
+            ),
+            content_type=MULTIPART_CONTENT,
+            HTTP_AUTHORIZATION=f"Token {self.owner_token.key}",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.watermark_settings["pptx"], {"mode": "visible", "position": "top_right"})
+
+    def test_invalid_settings_are_rejected(self):
+        for settings in ({"xlsx": {"mode": "visible"}}, {"image": {"position": "center"}}, "{not json"):
+            with self.subTest(settings=settings):
+                response = self._put_org(self.owner_token, {"watermark_settings": settings})
+
+                self.assertEqual(response.status_code, 400)
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.watermark_settings, {})
+
+    def test_organization_without_saved_settings_returns_defaults(self):
+        response = self.client.get(
+            "/v1/auth/organizations/", HTTP_AUTHORIZATION=f"Token {self.owner_token.key}"
+        )
+
+        org_data = next(o for o in response.json() if o["id"] == str(self.org.id))
+        self.assertEqual(org_data["watermark_settings"]["pdf"], {"mode": "visible", "position": "top_right"})
+        self.assertEqual(org_data["watermark_settings"]["image"]["mode"], "off")

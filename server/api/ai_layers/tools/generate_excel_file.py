@@ -21,6 +21,7 @@ from api.utils.spreadsheet_tools import (
     build_xlsx_bytes_from_sheets,
     parse_sheets_json,
 )
+from api.utils.watermark import watermark_file_for_organization
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +76,8 @@ def _generate_excel_file_impl(
     except Exception as e:
         logger.exception("generate_excel_file conversion failed")
         raise ValueError(f"Excel conversion failed: {e}") from e
+
+    xlsx_bytes = watermark_file_for_organization(xlsx_bytes, "xlsx", conversation.organization)
 
     fname = (output_filename or "spreadsheet.xlsx").strip()
     if not fname.lower().endswith(".xlsx"):

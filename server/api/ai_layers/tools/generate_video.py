@@ -10,6 +10,7 @@ import uuid
 from typing import Literal
 
 from api.privacy.gate import generate_videos, interactions_create
+from api.utils.watermark import clean_original_path
 from django.core.files.base import ContentFile
 from django.utils.text import slugify
 from pydantic import BaseModel, Field
@@ -101,7 +102,7 @@ def _load_image_attachment(attachment_id: str):
         raise ValueError("Image attachment has no file.")
     if not (image_att.content_type or "").startswith("image/"):
         raise ValueError("Attachment is not an image.")
-    with open(image_att.file.path, "rb") as f:
+    with open(clean_original_path(image_att), "rb") as f:
         return f.read(), image_att.content_type or "image/png"
 
 def _image_block(image_bytes: bytes, mime_type: str) -> dict:

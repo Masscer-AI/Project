@@ -855,7 +855,7 @@ class GenerateDocumentFileToolTests(SimpleTestCase):
         from api.ai_layers.tools.generate_document_file import _generate_document_file_impl
 
         mock_conversation_cls.objects.select_related.return_value.get.return_value = (
-            Mock(id="conv-1")
+            Mock(id="conv-1", organization=None)
         )
         mock_convert.return_value = b"docx-bytes"
         att = Mock()
@@ -881,7 +881,7 @@ class GenerateDocumentFileToolTests(SimpleTestCase):
 class GenerateExcelFileToolTests(SimpleTestCase):
     @patch("api.ai_layers.models.Agent")
     @patch("api.messaging.models.MessageAttachment")
-    @patch("api.utils.spreadsheet_tools.build_xlsx_bytes_from_sheets")
+    @patch("api.ai_layers.tools.generate_excel_file.build_xlsx_bytes_from_sheets")
     @patch("api.messaging.models.Conversation")
     def test_impl_creates_attachment(
         self, mock_conversation_cls, mock_build, mock_attachment_cls, mock_agent
@@ -889,7 +889,7 @@ class GenerateExcelFileToolTests(SimpleTestCase):
         from api.ai_layers.tools.generate_excel_file import _generate_excel_file_impl
 
         mock_conversation_cls.objects.select_related.return_value.get.return_value = (
-            Mock(id="conv-1")
+            Mock(id="conv-1", organization=None)
         )
         mock_build.return_value = b"PK\x03\x04fake-xlsx"
         att = Mock()
@@ -1153,7 +1153,7 @@ class GenerateGammaAttachmentToolTests(SimpleTestCase):
         )
 
         mock_conversation_cls.objects.select_related.return_value.get.return_value = (
-            Mock(id="conv-1")
+            Mock(id="conv-1", organization=None)
         )
         att = Mock()
         att.id = "att-uuid"
@@ -1236,7 +1236,7 @@ class GenerateGammaAttachmentToolTests(SimpleTestCase):
         )
 
         mock_conversation_cls.objects.select_related.return_value.get.return_value = (
-            Mock(id="conv-1")
+            Mock(id="conv-1", organization=None)
         )
         att = Mock()
         att.id = "att-doc"
@@ -1304,7 +1304,7 @@ class GenerateGammaAttachmentToolTests(SimpleTestCase):
         )
 
         mock_conversation_cls.objects.select_related.return_value.get.return_value = (
-            Mock(id="conv-1")
+            Mock(id="conv-1", organization=None)
         )
         with self.assertRaises(ValueError) as ctx:
             _generate_gamma_attachment_impl(

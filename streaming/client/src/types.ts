@@ -221,6 +221,20 @@ export type TOrganization = {
   logo_url?: string | null;
   watermark_enabled?: boolean;
   watermark_text?: string;
+  watermark_settings?: TWatermarkSettings;
+};
+
+export type TWatermarkMode = "off" | "metadata" | "visible";
+export type TWatermarkPosition = "top_left" | "top_right" | "bottom_left" | "bottom_right";
+export type TWatermarkFileType = "image" | "pdf" | "docx" | "pptx" | "xlsx";
+
+export type TWatermarkSettings = {
+  content: "logo_and_text" | "logo" | "text";
+  image: { mode: TWatermarkMode; position: TWatermarkPosition };
+  pdf: { mode: TWatermarkMode; position: TWatermarkPosition };
+  docx: { mode: TWatermarkMode; position: TWatermarkPosition };
+  pptx: { mode: TWatermarkMode; position: TWatermarkPosition };
+  xlsx: { mode: TWatermarkMode };
 };
 
 export type TOrganizationTenant = {
