@@ -29,6 +29,8 @@ ANSWER_START_SECONDS = 10
 PERSON_QUIET_SECONDS = 1.0
 ANSWER_PAUSE_SECONDS = 0.6
 GOODBYE_SECONDS = 1.5
+SAVE_QUIET_SECONDS = 5.0
+SAVE_ROWS = 40
 LINE_GAP_SECONDS = 3.0
 LINE_CHARS = 8000
 LOUD = 100
@@ -37,6 +39,7 @@ SPEAKERS = {
     "session.output_transcript.delta": "agent",
 }
 OTHER = {"person": "agent", "agent": "person"}
+ROLES = {"person": "user", "agent": "assistant"}
 DONE_RESPONSES = {
     "response.completed",
     "response.failed",
@@ -86,6 +89,8 @@ class LiveSession:
         self.asked_at = float("-inf")
         self.goodbye_at: float | None = None
         self.lines: dict[str, dict] = {}
+        self.spoken: list[dict] = []
+        self.handed_off = False
         self.line_id = 0
         self.final_usage: dict = {}
         self.tokens = {"input_tokens": 0, "output_tokens": 0}
@@ -182,7 +187,16 @@ class LiveSession:
             or (other is not None and other["id"] > line["id"])
         ):
             self.line_id += 1
-            line = self.lines[speaker] = {"id": self.line_id, "text": ""}
+            if speaker == "person":
+                self.handed_off = False
+            line = self.lines[speaker] = {
+                "id": self.line_id,
+                "speaker": speaker,
+                "text": "",
+                "skip": speaker == "agent"
+                and (self.handed_off or self.answer_state is not None),
+            }
+            self.spoken.append(line)
         line["text"] = (line["text"] + delta)[-LINE_CHARS:]
         line["at"] = self.last_activity = now
         await self.send_event(
@@ -193,6 +207,43 @@ class LiveSession:
                 "text": line["text"].strip(),
             }
         )
+
+    def hand_off(self) -> None:
+        self.handed_off = True
+        person, agent = self.lines.get("person"), self.lines.get("agent")
+        if person is None:
+            return
+        person["skip"] = True
+        if agent is not None and agent["id"] > person["id"]:
+            agent["skip"] = True
+
+    def spoken_settled(self) -> bool:
+        return bool(self.spoken) and not (
+            self.pending
+            or self.running
+            or self.results_pending
+            or self.clock() - max(line["at"] for line in self.spoken)
+            < SAVE_QUIET_SECONDS
+        )
+
+    async def save_spoken(self) -> None:
+        rows = [
+            {"role": ROLES[line["speaker"]], "text": line["text"].strip()}
+            for line in self.spoken
+            if not line["skip"] and line["text"].strip()
+        ]
+        self.spoken.clear()
+        if not rows:
+            return
+        try:
+            for start in range(0, len(rows), SAVE_ROWS):
+                await self.backend.save_messages(
+                    self.context, rows[start : start + SAVE_ROWS]
+                )
+        except Exception:
+            logger.exception("[live] could not save the spoken messages")
+            return
+        await self.send_event({"type": "saved"})
 
     def answering(self) -> bool:
         return self.answer_state is not None and self.person_heard_at < self.asked_at
@@ -216,6 +267,8 @@ class LiveSession:
             return prompts.NO_TASK
         if self.answering():
             return prompts.NOT_A_REQUEST
+        self.hand_off()
+        await self.save_spoken()
         if self.current is not None:
             self.queued.append(task)
             return prompts.QUEUED
@@ -351,6 +404,7 @@ class LiveSession:
         if self.answers and self.quiet():
             self.answer_state, self.asked_at = "asked", self.clock()
             self.last_activity = self.asked_at
+            self.lines.pop("agent", None)
             await self.ask(self.answers.popleft())
 
     def idle(self) -> bool:
@@ -394,6 +448,8 @@ class LiveSession:
             else:
                 await self.settle_tasks()
                 await self.deliver_answer()
+                if self.spoken_settled():
+                    await self.save_spoken()
                 await asyncio.sleep(TICK_SECONDS)
         await self.send({"type": "session.close"})
         await asyncio.wait_for(self.closed.wait(), CLOSE_WAIT_SECONDS)
@@ -447,6 +503,7 @@ class LiveSession:
         except Exception:
             logger.exception("[live] the live voice session failed")
             failed = True
+        await self.save_spoken()
         if self.connected_at is not None:
             try:
                 await self.backend.report_usage(self.usage())

@@ -8,7 +8,8 @@ A person talks out loud with one agent in the web chat. A fast voice model (Open
 - **Which agents:** one conversational agent per session. With several agents selected in the chat, the person picks one when starting, and tasks go only to that agent. Platform and compliance assistants can't be used.
 - **Agent prompt:** the voice model gets the agent's formatted prompt (`Agent.format_prompt()`, cut at `PROMPT_CHARS`), so it knows who it is and how to talk, and answers questions about itself directly. Everything else is still handed off.
 - **Models and voices:** each agent can choose its live model and voice in the agent settings (`Agent.live_model`, `Agent.live_voice`). An empty value means the default. The choices and defaults are in `server/api/ai_layers/live_voice.py`, and a new live model also needs a price in `LIVE_MODEL_PRICING_USD_PER_MINUTE`. The helper ("delegate") model is the same for everyone. The agent's own model and tools are unchanged, so an agent on a Gemini model works.
-- **Hand-off:** the delegate model has one tool, `send_to_agent`. It starts the same agent task a typed message starts, with the person's own token, so the same access rules apply. The task text becomes a user message in the conversation and the agent's reply becomes an assistant message. Small talk is not saved.
+- **Hand-off:** the delegate model has one tool, `send_to_agent`. It starts the same agent task a typed message starts, with the person's own token, so the same access rules apply. The task text becomes a user message in the conversation and the agent's reply becomes an assistant message.
+- **Spoken turns:** turns that were not handed off (small talk, goodbyes) are saved as normal chat messages with `metadata.source = "live_voice"`, through `live/messages/` with the person's token. Handed-off turns are skipped, because the task and the agent's answer are already messages. They are saved before a task starts, after 5 quiet seconds and when the session ends, and the browser then reloads the conversation.
 - **One task at a time:** a request made while a task runs waits in the live session and starts when the first one finishes.
 - **Answers:** the session hears about a finished task from the Redis `notifications` channel (`agent_loop_finished`, or an `error` on `agent_events_channel`). It waits for a pause before speaking it. If the session has ended, the answer is only in the chat.
 - **Ending:** the person ends the call with the End button or by saying goodbye. On a goodbye the delegate model calls `end_call`, and the session closes once the voice has finished its goodbye. A task still running keeps going, and its answer is only in the chat.
@@ -26,7 +27,8 @@ The session itself needs the real OpenAI Live API. Connect a WebSocket client to
 
 - A running task can't be changed or stopped by voice.
 - A finished task is matched to the live session by conversation only. A typed message sent in the same conversation while a voice task runs can be spoken as that task's answer.
-- The live transcript is not saved, and there is no record of a live session besides its charges.
+- There is no record of a live session besides its messages and charges. What the voice says about a task (the acknowledgement and the spoken summary) is not saved.
+- Which turns were handed off is worked out from the order of transcript lines, so a turn can occasionally be saved twice or not at all.
 - Billing is checked only when the session starts.
 - The price for `gpt-live-1.2` was copied from `gpt-live-1` and not confirmed on OpenAI's pricing page.
 - A chosen voice can't be previewed in the agent settings.

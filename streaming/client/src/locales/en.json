@@ -2773,6 +2773,8 @@
   "live-voice-start": "Talk live",
   "live-voice-end": "End",
   "live-voice-mute": "Mute microphone",
+  "live-voice-minimize": "Show the chat",
+  "live-voice-expand": "Full screen",
   "live-voice-unmute": "Unmute microphone",
   "live-voice-connecting": "Connecting…",
   "live-voice-listening": "Listening",

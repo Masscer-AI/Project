@@ -48,6 +48,7 @@ export type LiveVoiceEvent =
   | { type: "task"; status: "started" | "finished" }
   | { type: "interrupted" }
   | { type: "error"; code: string; billing_reason: string | null }
+  | { type: "saved" }
   | { type: "ended"; reason: string; failed: boolean };
 
 export type LiveVoiceStart = {

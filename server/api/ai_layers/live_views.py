@@ -14,7 +14,9 @@ from api.ai_layers.live_voice import (
     MAX_SESSION_SECONDS,
     billing_organization_id,
     live_options,
+    save_spoken_messages,
     session_context,
+    spoken_messages,
 )
 from api.ai_layers.models import AgentKind, LanguageModel
 from api.authenticate.decorators.feature_flag_required import feature_flag_required
@@ -53,22 +55,20 @@ def _whole_number(value) -> bool:
     return type(value) is int and value >= 0
 
 
-@csrf_exempt
-@require_POST
-@token_required
-@feature_flag_required("live-voice-chat")
-def live_session(request):
+def _session_target(request):
     payload = _body(request)
     if payload is None:
-        return JsonResponse({"error": "Invalid JSON body"}, status=400)
+        return None, None, None, JsonResponse({"error": "Invalid JSON body"}, status=400)
     conversation = _conversation(payload.get("conversation_id"))
     if conversation is None:
-        return JsonResponse({"error": "Conversation not found"}, status=404)
+        return None, None, None, JsonResponse(
+            {"error": "Conversation not found"}, status=404
+        )
     denied = validate_conversation_access(
         conversation, request.user, get_user_organization(request.user)
     )
     if denied:
-        return denied
+        return None, None, None, denied
     agent = (
         accessible_agents_qs(request.user)
         .filter(
@@ -78,7 +78,18 @@ def live_session(request):
         .first()
     )
     if agent is None:
-        return JsonResponse({"error": "Agent not found"}, status=404)
+        return None, None, None, JsonResponse({"error": "Agent not found"}, status=404)
+    return payload, conversation, agent, None
+
+
+@csrf_exempt
+@require_POST
+@token_required
+@feature_flag_required("live-voice-chat")
+def live_session(request):
+    _payload, conversation, agent, refused = _session_target(request)
+    if refused:
+        return refused
     organization_id = billing_organization_id(conversation)
     if organization_id is not None:
         allowed, reason = _check_org_subscription(organization_id)
@@ -88,6 +99,22 @@ def live_session(request):
                 status=402,
             )
     return JsonResponse(session_context(request.user, conversation, agent))
+
+
+@csrf_exempt
+@require_POST
+@token_required
+@feature_flag_required("live-voice-chat")
+def live_messages(request):
+    payload, conversation, agent, refused = _session_target(request)
+    if refused:
+        return refused
+    messages = spoken_messages(payload.get("messages"))
+    if messages is None:
+        return JsonResponse({"error": "Invalid messages"}, status=400)
+    return JsonResponse(
+        {"message_ids": save_spoken_messages(conversation, agent, messages)}
+    )
 
 
 @require_GET

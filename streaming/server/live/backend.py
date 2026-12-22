@@ -52,6 +52,19 @@ class Backend:
             )
         return response.status_code == 202 and "task_id" in response.json()
 
+    async def save_messages(self, context: dict, messages: list[dict]) -> None:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(
+                f"{API_URL}/v1/ai_layers/live/messages/",
+                headers=self.user_headers,
+                json={
+                    "conversation_id": context["conversation_id"],
+                    "agent_slug": context["agent_slug"],
+                    "messages": messages,
+                },
+            )
+        response.raise_for_status()
+
     async def report_usage(self, usage: dict) -> None:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.post(

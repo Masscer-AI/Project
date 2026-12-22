@@ -2775,6 +2775,8 @@
   "live-voice-start": "Hablar en vivo",
   "live-voice-end": "Terminar",
   "live-voice-mute": "Silenciar micrófono",
+  "live-voice-minimize": "Ver el chat",
+  "live-voice-expand": "Pantalla completa",
   "live-voice-unmute": "Activar micrófono",
   "live-voice-connecting": "Conectando…",
   "live-voice-listening": "Escuchando",

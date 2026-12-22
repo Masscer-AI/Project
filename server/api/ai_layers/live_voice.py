@@ -1,3 +1,4 @@
+from api.messaging.models import Message
 from api.messaging.tasks import get_user_organization
 
 LIVE_MODEL = "gpt-live-1"
@@ -34,6 +35,9 @@ MAX_SESSION_SECONDS = 3600
 RECENT_MESSAGES = 10
 MESSAGE_CHARS = 600
 PROMPT_CHARS = 12000
+SPOKEN_MESSAGES = 40
+SPOKEN_CHARS = 8000
+SPOKEN_SOURCE = "live_voice"
 
 
 def billing_organization_id(conversation):
@@ -67,6 +71,45 @@ def session_context(user, conversation, agent) -> dict:
         "max_seconds": MAX_SESSION_SECONDS,
         "recent_messages": recent_messages(conversation),
     }
+
+
+def spoken_messages(rows) -> list[dict] | None:
+    if not isinstance(rows, list) or not 0 < len(rows) <= SPOKEN_MESSAGES:
+        return None
+    messages = []
+    for row in rows:
+        if not isinstance(row, dict) or row.get("role") not in ("user", "assistant"):
+            return None
+        text = row.get("text")
+        if not isinstance(text, str) or not text.strip():
+            return None
+        messages.append({"role": row["role"], "text": text.strip()[:SPOKEN_CHARS]})
+    return messages
+
+
+def save_spoken_messages(conversation, agent, messages: list[dict]) -> list[int]:
+    saved = []
+    for message in messages:
+        versions = []
+        if message["role"] == "assistant":
+            versions = [
+                {
+                    "agent_slug": agent.slug,
+                    "agent_name": agent.name,
+                    "type": "assistant",
+                    "text": message["text"],
+                }
+            ]
+        saved.append(
+            Message.objects.create(
+                conversation=conversation,
+                type=message["role"],
+                text=message["text"],
+                versions=versions,
+                metadata={"source": SPOKEN_SOURCE},
+            ).id
+        )
+    return saved
 
 
 def live_options() -> dict:

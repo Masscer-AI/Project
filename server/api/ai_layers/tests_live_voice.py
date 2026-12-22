@@ -83,6 +83,47 @@ class LiveVoiceTests(TestCase):
             HTTP_AUTHORIZATION=f"Token {token.key}",
         )
 
+    def _messages(self, user, messages):
+        token = Token.objects.create(user=user)
+        return self.client.post(
+            "/v1/ai_layers/live/messages/",
+            {
+                "conversation_id": str(self.conv.id),
+                "agent_slug": self.agent.slug,
+                "messages": messages,
+            },
+            content_type="application/json",
+            HTTP_AUTHORIZATION=f"Token {token.key}",
+        )
+
+    def test_spoken_turns_become_chat_messages(self):
+        response = self._messages(
+            self.owner,
+            [
+                {"role": "user", "text": " How are you? "},
+                {"role": "assistant", "text": "Fine."},
+            ],
+        )
+        self.assertEqual(response.status_code, 200)
+        person, voice = Message.objects.filter(
+            id__in=response.json()["message_ids"]
+        ).order_by("id")
+        self.assertEqual((person.type, person.text), ("user", "How are you?"))
+        self.assertEqual(person.metadata, {"source": "live_voice"})
+        self.assertEqual((voice.type, voice.text), ("assistant", "Fine."))
+        self.assertEqual(voice.versions[0]["agent_slug"], self.agent.slug)
+        self.assertEqual(voice.versions[0]["text"], "Fine.")
+
+    def test_spoken_turns_need_conversation_access(self):
+        response = self._messages(self.outsider, [{"role": "user", "text": "Hi"}])
+        self.assertIn(response.status_code, (403, 404))
+        self.assertEqual(Message.objects.filter(conversation=self.conv).count(), 1)
+
+    def test_spoken_turns_reject_bad_rows(self):
+        for rows in ([], [{"role": "system", "text": "x"}], [{"role": "user", "text": " "}]):
+            self.assertEqual(self._messages(self.owner, rows).status_code, 400)
+        self.assertEqual(Message.objects.filter(conversation=self.conv).count(), 1)
+
     def _usage(self, **changes):
         return {
             "user_id": self.owner.id,
