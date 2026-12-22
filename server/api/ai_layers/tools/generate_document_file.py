@@ -18,6 +18,8 @@ from django.core.files.base import ContentFile
 from django.utils import timezone
 from pydantic import BaseModel, Field
 
+from api.utils.watermark import WATERMARK_RESULT_DESCRIPTION
+
 logger = logging.getLogger(__name__)
 
 _SLUG_SAFE = re.compile(r"[^a-zA-Z0-9._-]+")
@@ -49,6 +51,7 @@ class GenerateDocumentFileResult(BaseModel):
     content_type: str
     extension: str
     warnings: list[str] = Field(default_factory=list)
+    watermark: str = Field(default="none", description=WATERMARK_RESULT_DESCRIPTION)
 
 
 def _generate_document_file_impl(
@@ -59,12 +62,13 @@ def _generate_document_file_impl(
     conversation_id: str,
     user_id: int | None,
     agent_slug: str | None,
+    organization_id: str | None = None,
 ) -> GenerateDocumentFileResult:
     from django.contrib.auth.models import User
 
     from api.messaging.models import Conversation, MessageAttachment
     from api.utils.document_tools import convert_document_string_to_docx_bytes
-    from api.utils.watermark import watermark_file_for_organization
+    from api.utils.watermark import watermark_file_for_organization, watermark_organization
 
     try:
         conversation = Conversation.objects.select_related(
@@ -81,7 +85,9 @@ def _generate_document_file_impl(
         logger.exception("generate_document_file conversion failed")
         raise ValueError(f"Document conversion failed: {e}") from e
 
-    docx_bytes = watermark_file_for_organization(docx_bytes, "docx", conversation.organization)
+    docx_bytes, watermark = watermark_file_for_organization(
+        docx_bytes, "docx", watermark_organization(conversation, organization_id)
+    )
 
     fname = (output_filename or "document.docx").strip()
     if not fname.lower().endswith(".docx"):
@@ -131,6 +137,7 @@ def _generate_document_file_impl(
         content_type=DOCX_CONTENT_TYPE,
         extension=extension,
         warnings=[],
+        watermark=watermark,
     )
 
 
@@ -158,6 +165,7 @@ def get_tool(
             conversation_id=conversation_id,
             user_id=user_id,
             agent_slug=agent_slug,
+            organization_id=organization_id,
         )
 
     return {

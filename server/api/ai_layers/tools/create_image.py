@@ -26,10 +26,13 @@ from pydantic import BaseModel, Field
 
 from api.privacy.gate import generate_content, images_edit, images_generate
 from api.utils.watermark import (
+    WATERMARK_RESULT_DESCRIPTION,
     apply_image_watermark,
     clean_original_path,
     get_organization_watermark,
     save_clean_original,
+    watermark_organization,
+    watermark_status,
 )
 
 logger = logging.getLogger(__name__)
@@ -136,6 +139,7 @@ class CreateImageResult(BaseModel):
     model: str = Field(description="Model slug used.")
     aspect_ratio: AspectRatio = Field(description="Aspect ratio requested.")
     source_image_url: str = Field(description="Provider reference for the created image (debug/audit).")
+    watermark: str = Field(default="none", description=WATERMARK_RESULT_DESCRIPTION)
 
 def _guess_filename(prompt: str, content_type: str | None) -> str:
     base = slugify((prompt or "").strip()[:80] or "image")
@@ -296,6 +300,7 @@ def _create_image_impl(
     conversation_id: str,
     user_id: int | None,
     agent_slug: str | None,
+    organization_id: str | None = None,
 ) -> CreateImageResult:
     from django.conf import settings
     from django.contrib.auth.models import User
@@ -362,7 +367,9 @@ def _create_image_impl(
         except Exception:
             pass
 
-    watermark = get_organization_watermark(conversation.organization, "image")
+    watermark = get_organization_watermark(
+        watermark_organization(conversation, organization_id), "image"
+    )
     attachment = MessageAttachment.objects.create(
         conversation=conversation,
         user=user,
@@ -407,12 +414,14 @@ def _create_image_impl(
         model=model,
         aspect_ratio=aspect_ratio,
         source_image_url=source_image_url,
+        watermark=watermark_status(watermark),
     )
 
 def get_tool(
     conversation_id: str | None = None,
     user_id: int | None = None,
     agent_slug: str | None = None,
+    organization_id: str | None = None,
     **kwargs,
 ) -> dict:
     if not conversation_id:
@@ -432,6 +441,7 @@ def get_tool(
             conversation_id=conversation_id,
             user_id=user_id,
             agent_slug=agent_slug,
+            organization_id=organization_id,
         )
 
     return {

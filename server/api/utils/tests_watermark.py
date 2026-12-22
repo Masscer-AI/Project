@@ -540,3 +540,49 @@ class OrganizationWatermarkTests(TestCase):
         with attachment.file.open("rb") as f:
             self.assertEqual(f.read(), _photo())
         self.assertEqual(os.path.splitext(attachment.file.name)[1], ".png")
+
+    def test_conversation_without_organization_uses_the_organization_from_the_agent_task(self):
+        self._enable("Confidencial")
+        app_chat = Conversation.objects.create(user=self.owner, title="App chat")
+        self.addCleanup(
+            lambda: [
+                _delete_attachment_file(a)
+                for a in MessageAttachment.objects.filter(conversation=app_chat)
+            ]
+        )
+
+        result = _generate_document_file_impl(
+            document_string="# Report",
+            extension="md",
+            output_filename="report.docx",
+            conversation_id=str(app_chat.id),
+            user_id=self.owner.id,
+            agent_slug=None,
+            organization_id=str(self.org.id),
+        )
+
+        self.assertEqual(result.watermark, "visible")
+        self.assertEqual(_part_texts(self._read(result.attachment_id))[0], "Confidencial")
+
+    def test_tool_results_report_the_watermark_status(self):
+        self._enable("Confidencial", image={"mode": "metadata"}, docx={"mode": "off"}, xlsx={"mode": "metadata"})
+
+        docx_result = _generate_document_file_impl(
+            document_string="# Report",
+            extension="md",
+            output_filename="report.docx",
+            conversation_id=str(self.conversation.id),
+            user_id=self.owner.id,
+            agent_slug=None,
+        )
+        xlsx_result = _generate_excel_file_impl(
+            sheets_json='[{"name": "Datos", "headers": ["a"], "rows": [["1"]]}]',
+            output_filename="datos.xlsx",
+            conversation_id=str(self.conversation.id),
+            user_id=self.owner.id,
+            agent_slug=None,
+        )
+
+        self.assertEqual(docx_result.watermark, "none")
+        self.assertEqual(xlsx_result.watermark, "metadata")
+        self.assertIn("watermark", docx_result.model_json_schema()["properties"])

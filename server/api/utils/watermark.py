@@ -40,6 +40,11 @@ DEFAULT_SETTINGS = {
     "pptx": {"mode": "off", "position": "top_right"},
     "xlsx": {"mode": "off"},
 }
+WATERMARK_RESULT_DESCRIPTION = (
+    "Whether the organization's watermark was added to this file automatically: 'visible' (a mark on "
+    "every page, slide or image, plus metadata), 'metadata' (hidden metadata only) or 'none'. "
+    "Never add a watermark yourself."
+)
 CLEAN_ORIGINAL_KEY = "watermark_clean_original"
 CLEAN_ORIGINAL_DIR = "message_attachments/watermark_originals"
 
@@ -411,9 +416,26 @@ APPLIERS = {
 }
 
 
-def watermark_file_for_organization(raw: bytes, file_type: str, organization: "Organization | None") -> bytes:
+def watermark_organization(conversation, organization_id) -> "Organization | None":
+    if not organization_id:
+        return conversation.organization
+    from api.authenticate.models import Organization
+
+    return Organization.objects.filter(id=organization_id).first()
+
+
+def watermark_status(watermark: Watermark | None) -> str:
+    if watermark is None:
+        return "none"
+    return "visible" if watermark.visible else "metadata"
+
+
+def watermark_file_for_organization(
+    raw: bytes, file_type: str, organization: "Organization | None"
+) -> tuple[bytes, str]:
     watermark = get_organization_watermark(organization, file_type)
-    return APPLIERS[file_type](raw, watermark) if watermark else raw
+    marked = APPLIERS[file_type](raw, watermark) if watermark else raw
+    return marked, watermark_status(watermark)
 
 
 def save_clean_original(attachment: "MessageAttachment", raw: bytes) -> None:

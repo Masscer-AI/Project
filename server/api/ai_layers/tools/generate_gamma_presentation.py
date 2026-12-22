@@ -27,6 +27,8 @@ from django.core.files.base import ContentFile
 from django.utils import timezone
 from pydantic import BaseModel, Field
 
+from api.utils.watermark import WATERMARK_RESULT_DESCRIPTION
+
 logger = logging.getLogger(__name__)
 
 _SLUG_SAFE = re.compile(r"[^a-zA-Z0-9._-]+")
@@ -125,6 +127,7 @@ class GenerateGammaAttachmentResult(BaseModel):
     export_format: ExportFormat
     gamma_url: str = ""
     generation_id: str = ""
+    watermark: str = Field(default="none", description=WATERMARK_RESULT_DESCRIPTION)
 
 
 def _api_key() -> str:
@@ -269,6 +272,7 @@ def _generate_gamma_attachment_impl(
     user_id: int | None,
     agent_slug: str | None,
     orientation: GammaOrientation = "horizontal",
+    organization_id: str | None = None,
 ) -> GenerateGammaAttachmentResult:
     from django.contrib.auth.models import User
 
@@ -312,9 +316,11 @@ def _generate_gamma_attachment_impl(
             "Ensure exportAs was set on the request."
         )
     raw = _download_export(export_url)
-    from api.utils.watermark import watermark_file_for_organization
+    from api.utils.watermark import watermark_file_for_organization, watermark_organization
 
-    raw = watermark_file_for_organization(raw, export_format, conversation.organization)
+    raw, watermark = watermark_file_for_organization(
+        raw, export_format, watermark_organization(conversation, organization_id)
+    )
 
     user = None
     if user_id is not None:
@@ -369,6 +375,7 @@ def _generate_gamma_attachment_impl(
         export_format=export_format,
         gamma_url=str(status_data.get("gammaUrl") or ""),
         generation_id=generation_id,
+        watermark=watermark,
     )
 
 
@@ -408,6 +415,7 @@ def get_tool(
             user_id=user_id,
             agent_slug=agent_slug,
             orientation=orientation,
+            organization_id=organization_id,
         )
 
     return {

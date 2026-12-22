@@ -17,6 +17,8 @@ from django.core.files.base import ContentFile
 from django.utils import timezone
 from pydantic import BaseModel, Field
 
+from api.utils.watermark import WATERMARK_RESULT_DESCRIPTION
+
 logger = logging.getLogger(__name__)
 
 _SLUG_SAFE = re.compile(r"[^a-zA-Z0-9._-]+")
@@ -40,6 +42,7 @@ class RenderDocumentTemplateResult(BaseModel):
     content: str
     content_type: str
     warnings: list[str] = Field(default_factory=list)
+    watermark: str = Field(default="none", description=WATERMARK_RESULT_DESCRIPTION)
 
 
 def _render_impl(
@@ -55,7 +58,7 @@ def _render_impl(
     from api.ai_layers.models import Agent
     from api.document_templates.models import AgentDocumentTemplateAssignment, DocumentTemplate
     from api.messaging.models import Conversation, MessageAttachment
-    from api.utils.watermark import watermark_file_for_organization
+    from api.utils.watermark import watermark_file_for_organization, watermark_organization
     from django.contrib.auth.models import User
 
     if not agent_slug:
@@ -130,7 +133,9 @@ def _render_impl(
         logger.exception("docxtpl render failed for template %s", template_id)
         raise ValueError(f"Template render failed: {e}") from e
 
-    docx_bytes = watermark_file_for_organization(docx_bytes, "docx", conversation.organization)
+    docx_bytes, watermark = watermark_file_for_organization(
+        docx_bytes, "docx", watermark_organization(conversation, organization_id)
+    )
 
     fname = (output_filename or "document.docx").strip()
     if not fname.lower().endswith(".docx"):
@@ -170,6 +175,7 @@ def _render_impl(
         content=content_url,
         content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         warnings=warnings,
+        watermark=watermark,
     )
 
 

@@ -22,6 +22,8 @@ The Word and PDF defaults match what the feature did before the per-type setting
 
 ## Rules
 
+- **Which organization**: the one the agent task resolved, which reaches each tool as `organization_id` in its context. Never read `conversation.organization` alone: app chats usually leave it empty, so the task falls back to the agent's organization and then the user's. `watermark_organization()` uses the conversation's only when no `organization_id` was passed.
+- **The agent is told**: each tool result has a `watermark` field (`visible`, `metadata`, or `none`), so the agent knows what was applied and doesn't add a mark of its own.
 - **Visible mark**: the organization's logo at 60% opacity, the text, or both, as `content` says. It goes in the chosen corner of every page, slide, or image. In Word, top positions use the page header and bottom positions use the footer.
 - **Nothing to show**: if `content` leaves the mark empty (no usable logo, no text), the mark shows the watermark text, or the organization's name when there is no text. SVG logos can't be placed, so they count as no logo.
 - **Metadata**: written in both the metadata and visible modes. The author is set to the organization's name, unless the file already has a real author. The watermark text goes into the keywords (the description for images).
@@ -32,7 +34,7 @@ The Word and PDF defaults match what the feature did before the per-type setting
 ## Adding a file type
 
 1. Add it to `FILE_TYPES` and `DEFAULT_SETTINGS`, write its `apply_<type>_watermark`, and register that in `APPLIERS`.
-2. Call `watermark_file_for_organization(raw, "<type>", conversation.organization)` in the tool, just before the file is stored.
+2. In the tool, just before the file is stored, call `watermark_file_for_organization(raw, "<type>", watermark_organization(conversation, organization_id))`. It returns the bytes and the status; put the status in the result's `watermark` field.
 3. Add the type to `WATERMARK_FILE_TYPES` and `DEFAULT_WATERMARK_SETTINGS` in the organization page, to `TWatermarkSettings`, and add `organization-watermark-type-<type>` to both locale files.
 
 ## Known Gaps

@@ -21,7 +21,11 @@ from api.utils.spreadsheet_tools import (
     build_xlsx_bytes_from_sheets,
     parse_sheets_json,
 )
-from api.utils.watermark import watermark_file_for_organization
+from api.utils.watermark import (
+    WATERMARK_RESULT_DESCRIPTION,
+    watermark_file_for_organization,
+    watermark_organization,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +53,7 @@ class GenerateExcelFileResult(BaseModel):
     content_type: str
     extension: str
     warnings: list[str] = Field(default_factory=list)
+    watermark: str = Field(default="none", description=WATERMARK_RESULT_DESCRIPTION)
 
 
 def _generate_excel_file_impl(
@@ -58,6 +63,7 @@ def _generate_excel_file_impl(
     conversation_id: str,
     user_id: int | None,
     agent_slug: str | None,
+    organization_id: str | None = None,
 ) -> GenerateExcelFileResult:
     from django.contrib.auth.models import User
 
@@ -77,7 +83,9 @@ def _generate_excel_file_impl(
         logger.exception("generate_excel_file conversion failed")
         raise ValueError(f"Excel conversion failed: {e}") from e
 
-    xlsx_bytes = watermark_file_for_organization(xlsx_bytes, "xlsx", conversation.organization)
+    xlsx_bytes, watermark = watermark_file_for_organization(
+        xlsx_bytes, "xlsx", watermark_organization(conversation, organization_id)
+    )
 
     fname = (output_filename or "spreadsheet.xlsx").strip()
     if not fname.lower().endswith(".xlsx"):
@@ -126,6 +134,7 @@ def _generate_excel_file_impl(
         content_type=XLSX_CONTENT_TYPE,
         extension="xlsx",
         warnings=[],
+        watermark=watermark,
     )
 
 
@@ -151,6 +160,7 @@ def get_tool(
             conversation_id=conversation_id,
             user_id=user_id,
             agent_slug=agent_slug,
+            organization_id=organization_id,
         )
 
     return {
