@@ -41,4 +41,4 @@ The Word and PDF defaults match what the feature did before the per-type setting
 - Size and opacity are fixed.
 - Rotated PDF pages are not handled; the mark is placed as if the page were not rotated.
 - Clean originals are read with a local file path, like the image tools read attachments. Remote storage would need both changed.
-- Nothing shows a preview of the mark in the settings card.
+- The preview in the settings card is drawn in the browser, not rendered from a real file. It shows position and content, not exact size, and it uses the saved logo, not one picked but not yet saved.

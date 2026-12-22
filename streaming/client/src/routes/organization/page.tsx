@@ -150,6 +150,79 @@ const DEFAULT_WATERMARK_SETTINGS: TWatermarkSettings = {
   xlsx: { mode: "off" },
 };
 
+const WATERMARK_PREVIEW_FILE_TYPES = ["image", "pdf", "docx", "pptx"] as const;
+const WATERMARK_PREVIEW_SIZES: Record<(typeof WATERMARK_PREVIEW_FILE_TYPES)[number], [number, number]> = {
+  image: [132, 132],
+  pdf: [120, 168],
+  docx: [120, 168],
+  pptx: [176, 99],
+};
+
+function WatermarkPreview({
+  fileType,
+  position,
+  logoSrc,
+  text,
+  label,
+}: {
+  fileType: (typeof WATERMARK_PREVIEW_FILE_TYPES)[number];
+  position: TWatermarkSettings["image"]["position"];
+  logoSrc: string | null;
+  text: string;
+  label: string;
+}) {
+  const [width, height] = WATERMARK_PREVIEW_SIZES[fileType];
+  const isImage = fileType === "image";
+  const [vertical, horizontal] = position.split("_");
+  return (
+    <Stack gap={4} align="center">
+      <Box
+        w={width}
+        h={height}
+        style={{
+          position: "relative",
+          borderRadius: 4,
+          overflow: "hidden",
+          background: isImage ? "linear-gradient(160deg, #3b6fb5, #7fb069)" : "#ffffff",
+        }}
+      >
+        {!isImage && (
+          <Stack gap={6} style={{ position: "absolute", inset: "28px 14px" }}>
+            {[70, 100, 100, 85, 100, 60].slice(0, fileType === "pptx" ? 3 : 6).map((lineWidth, index) => (
+              <Box key={index} h={4} w={`${lineWidth}%`} bg="#d5d8dc" style={{ borderRadius: 2 }} />
+            ))}
+          </Stack>
+        )}
+        <Group
+          gap={4}
+          wrap="nowrap"
+          style={{ position: "absolute", [vertical]: 6, [horizontal]: 6, maxWidth: width - 12 }}
+        >
+          {logoSrc && <img src={logoSrc} alt="" style={{ height: 12, opacity: 0.6 }} />}
+          {text && (
+            <span
+              style={{
+                fontSize: 8,
+                lineHeight: "12px",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                color: isImage ? "#ffffff" : "#737373",
+                textShadow: isImage ? "0 0 2px rgba(0,0,0,0.8)" : undefined,
+              }}
+            >
+              {text}
+            </span>
+          )}
+        </Group>
+      </Box>
+      <Text size="xs" c="dimmed">
+        {label}
+      </Text>
+    </Stack>
+  );
+}
+
 function organizationFormValues(org: TOrganization | null) {
   return {
     name: org?.name || "",
@@ -707,6 +780,19 @@ export default function OrganizationPage() {
 
   const isOrgDirty = orgForm.isDirty() || !!logoFile || deleteLogo;
   const logoSrc = org?.logo_url ? `${API_URL}${org.logo_url}?v=${logoCacheKey}` : null;
+  const watermarkContent = orgForm.values.watermark_settings.content;
+  const watermarkLogoUsable = Boolean(logoSrc) && !deleteLogo && !/\.svg$/i.test(org?.logo_url || "");
+  const watermarkPreviewLogoSrc = watermarkContent !== "text" && watermarkLogoUsable ? logoSrc : null;
+  const watermarkTypedText = orgForm.values.watermark_text.trim();
+  const watermarkPreviewText =
+    watermarkContent !== "logo" && watermarkTypedText
+      ? watermarkTypedText
+      : watermarkPreviewLogoSrc
+        ? ""
+        : watermarkTypedText || orgForm.values.name;
+  const watermarkPreviewFileTypes = WATERMARK_PREVIEW_FILE_TYPES.filter(
+    (fileType) => orgForm.values.watermark_settings[fileType].mode === "visible"
+  );
   const handleSaveRole = async () => {
     if (!org?.id || !roleForm.name.trim()) return;
     const tid = toast.loading(t("loading"));
@@ -1349,6 +1435,32 @@ export default function OrganizationPage() {
                             </Group>
                           );
                         })}
+                        <Stack gap="xs">
+                          <Text size="sm" fw={500}>
+                            {t("organization-watermark-preview")}
+                          </Text>
+                          {watermarkPreviewFileTypes.length === 0 ? (
+                            <Text size="xs" c="dimmed">
+                              {t("organization-watermark-preview-empty")}
+                            </Text>
+                          ) : (
+                            <Group gap="lg" align="flex-end">
+                              {watermarkPreviewFileTypes.map((fileType) => (
+                                <WatermarkPreview
+                                  key={fileType}
+                                  fileType={fileType}
+                                  position={orgForm.values.watermark_settings[fileType].position}
+                                  logoSrc={watermarkPreviewLogoSrc}
+                                  text={watermarkPreviewText}
+                                  label={t(`organization-watermark-type-${fileType}`)}
+                                />
+                              ))}
+                            </Group>
+                          )}
+                          <Text size="xs" c="dimmed">
+                            {t("organization-watermark-preview-note")}
+                          </Text>
+                        </Stack>
                         <Text size="xs" c="dimmed">
                           {t("organization-watermark-notes")}
                         </Text>
