@@ -106,3 +106,32 @@ class ComposerContextTests(TestCase):
             **self.auth,
         )
         self.assertEqual(response.status_code, 403, response.content)
+
+    def test_counts_the_handoff_tool(self):
+        self.agent.pre_approved_tools = ["handoff_to_agent"]
+        self.agent.save(update_fields=["pre_approved_tools"])
+        captured = {}
+
+        def fake_count(turn):
+            captured["tools"] = [tool["name"] for tool in turn.tools]
+            return 250
+
+        with patch(
+            "api.ai_layers.composer_context.count_turn",
+            side_effect=fake_count,
+        ):
+            response = self.client.post(
+                "/v1/ai_layers/composer-context/",
+                data=json.dumps(
+                    {
+                        "conversation_id": str(self.conversation.id),
+                        "agent_slugs": [self.agent.slug],
+                        "draft_text": "draft line",
+                    }
+                ),
+                content_type="application/json",
+                **self.auth,
+            )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIn("handoff_to_agent", captured["tools"])

@@ -506,6 +506,7 @@ def build_composer_turns(
             agent_slugs=agent_slugs,
             multiagentic_modality=multiagentic_modality,
             enabled_capabilities=list(tool_names),
+            handoff_request={},
             is_whatsapp_chat=is_whatsapp,
             chat_widget_id=conversation.chat_widget_id,
         )
