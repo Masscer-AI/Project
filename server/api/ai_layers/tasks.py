@@ -2248,6 +2248,26 @@ def conversation_agent_task(
                     )
                 instructions += "=== END SCHEDULED TASK RUN ==="
 
+            if (
+                isinstance(user_message_metadata, dict)
+                and user_message_metadata.get("source") == "email_reply"
+            ):
+                _email_sender = (
+                    user_message_metadata.get("email_from_name")
+                    or user_message_metadata.get("email_from")
+                    or "the user"
+                )
+                instructions += (
+                    "\n\n=== EMAIL REPLY ===\n"
+                    f"This message is an email reply from {_email_sender} "
+                    f"to an email you sent (subject: {user_message_metadata.get('email_subject') or '(none)'}). "
+                    "Your final answer is sent back to them automatically as your email reply, "
+                    "so write it as the body of that email, in their language, without a subject line. "
+                    "Do not call send_email to answer them. Files you attach to your answer are "
+                    "sent with the email.\n"
+                    "=== END EMAIL REPLY ==="
+                )
+
             if _is_handoff_continuation and isinstance(user_message_metadata, dict):
                 _from_name = user_message_metadata.get("handoff_from_name") or "another agent"
                 _from_slug = user_message_metadata.get("handoff_from_slug") or ""

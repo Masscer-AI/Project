@@ -1360,6 +1360,7 @@ class SendEmailToolTests(SimpleTestCase):
                 )
         self.assertIn("email", str(ctx.exception).lower())
 
+    @patch("api.ai_layers.tools.send_email.create_email_thread")
     @patch("api.ai_layers.tools.send_email.EmailService")
     @patch("api.ai_layers.tools.send_email.resolve_email_recipients")
     @patch("api.ai_layers.tools.send_email.Organization")
@@ -1371,6 +1372,7 @@ class SendEmailToolTests(SimpleTestCase):
         mock_org_cls,
         mock_resolve,
         mock_email_service_cls,
+        mock_create_thread,
     ):
         from api.ai_layers.tools.send_email import EmailRecipient, _send_email_impl
 
@@ -1379,7 +1381,8 @@ class SendEmailToolTests(SimpleTestCase):
         agent.name = "Sales Bot"
         agent.slug = "my-sales-agent-abc123def456"
         mock_agent_cls.objects.filter.return_value.first.return_value = agent
-        mock_resolve.return_value = (["user@example.com"], 0)
+        mock_resolve.return_value = ([Mock(id=7, email="user@example.com")], 0)
+        mock_create_thread.return_value = Mock(token="a" * 24)
         email_service = mock_email_service_cls.return_value
 
         with patch("api.ai_layers.tools.send_email._load_email_attachment") as mock_load:
@@ -1408,8 +1411,13 @@ class SendEmailToolTests(SimpleTestCase):
             from_email="my-sales-agent-abc123def4@mail.example.com",
             from_name="Sales Bot",
             attachments=[{"filename": "report.docx", "content": "YmFzZTY0"}],
+            reply_to=f"my-sales-agent-abc123def4+{'a' * 24}@mail.example.com",
+        )
+        self.assertEqual(
+            mock_create_thread.call_args.kwargs["recipient_user_ids"], [7]
         )
 
+    @patch("api.ai_layers.tools.send_email.create_email_thread")
     @patch("api.ai_layers.tools.send_email.EmailService")
     @patch("api.ai_layers.tools.send_email.resolve_email_recipients")
     @patch("api.ai_layers.tools.send_email.Organization")
@@ -1420,6 +1428,7 @@ class SendEmailToolTests(SimpleTestCase):
         mock_org_cls,
         mock_resolve,
         mock_email_service_cls,
+        mock_create_thread,
     ):
         from api.ai_layers.tools.send_email import EmailRecipient, _send_email_impl
 
@@ -1428,8 +1437,9 @@ class SendEmailToolTests(SimpleTestCase):
             name="Bot",
             slug="bot",
         )
-        emails = [f"user{i}@example.com" for i in range(55)]
-        mock_resolve.return_value = (emails, 0)
+        users = [Mock(id=i, email=f"user{i}@example.com") for i in range(55)]
+        mock_resolve.return_value = (users, 0)
+        mock_create_thread.return_value = Mock(token="b" * 24)
         email_service = mock_email_service_cls.return_value
 
         result = _send_email_impl(
@@ -1555,7 +1565,7 @@ class OrgMembershipHelpersTests(TestCase):
     def test_resolve_email_recipients_dedupes_and_skips_no_email(self):
         from api.ai_layers.tools.send_email import EmailRecipient, resolve_email_recipients
 
-        emails, skipped = resolve_email_recipients(
+        users, skipped = resolve_email_recipients(
             [
                 EmailRecipient(type="organization"),
                 EmailRecipient(type="user", identifier=self.member.id),
@@ -1564,7 +1574,7 @@ class OrgMembershipHelpersTests(TestCase):
         )
         self.assertEqual(skipped, 1)
         self.assertEqual(
-            set(emails),
+            {user.email for user in users},
             {
                 "owner@example.com",
                 "member@example.com",
@@ -1575,13 +1585,13 @@ class OrgMembershipHelpersTests(TestCase):
     def test_resolve_email_recipients_accepts_dict_entries(self):
         from api.ai_layers.tools.send_email import resolve_email_recipients
 
-        emails, skipped = resolve_email_recipients(
+        users, skipped = resolve_email_recipients(
             [{"type": "organization"}],
             self.org,
         )
         self.assertEqual(skipped, 1)
         self.assertEqual(
-            set(emails),
+            {user.email for user in users},
             {
                 "owner@example.com",
                 "member@example.com",

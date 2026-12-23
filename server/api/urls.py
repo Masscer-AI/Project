@@ -51,6 +51,7 @@ apps = [
     ("v1/esign/", "api.esign.urls", "esign"),
     ("v1/compliance/", "api.compliance.urls", "compliance"),
     ("v1/org-lists/", "api.org_lists.urls", "org_lists"),
+    ("v1/email-replies/", "api.email_replies.urls", "email_replies"),
 ]
 
 urlpatterns_apps = [

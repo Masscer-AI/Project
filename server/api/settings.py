@@ -163,6 +163,7 @@ INSTALLED_APPS = [
     "api.esign",
     "api.compliance",
     "api.org_lists",
+    "api.email_replies",
 ]
 
 MIDDLEWARE = [
@@ -354,4 +355,5 @@ WHATSAPP_WEBHOOK_VERIFY_TOKEN = os.environ.get("WHATSAPP_WEBHOOK_VERIFY_TOKEN", 
 WHATSAPP_APP_SECRET = os.environ.get("WHATSAPP_APP_SECRET", "").strip()
 
 RESEND_FROM_DOMAIN = os.environ.get("RESEND_FROM_DOMAIN", "mail.masscer.ai").strip()
+RESEND_WEBHOOK_SECRET = _env_secret("RESEND_WEBHOOK_SECRET")
 

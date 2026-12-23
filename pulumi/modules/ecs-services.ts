@@ -123,6 +123,7 @@ export function createAppServices(args: {
     { name: "SUMA_CLIENT_ID", valueFrom: args.providerParameterArns.sumaClientIdArn },
     { name: "SUMA_CLIENT_SECRET", valueFrom: args.providerParameterArns.sumaClientSecretArn },
     { name: "RESEND_API_KEY", valueFrom: args.providerParameterArns.resendApiKeyArn },
+    { name: "RESEND_WEBHOOK_SECRET", valueFrom: args.providerParameterArns.resendWebhookSecretArn },
     { name: "WHATSAPP_GRAPH_API_TOKEN", valueFrom: args.providerParameterArns.whatsappGraphApiTokenArn },
     { name: "WHATSAPP_WEBHOOK_VERIFY_TOKEN", valueFrom: args.providerParameterArns.whatsappWebhookVerifyTokenArn },
     { name: "GOOGLE_APPLICATION_CREDENTIALS_JSON", valueFrom: args.providerParameterArns.googleApplicationCredentialsJsonArn },

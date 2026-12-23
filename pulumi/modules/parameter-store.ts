@@ -18,6 +18,7 @@ export interface ProviderParameterArns {
   sumaClientIdArn: pulumi.Output<string>;
   sumaClientSecretArn: pulumi.Output<string>;
   resendApiKeyArn: pulumi.Output<string>;
+  resendWebhookSecretArn: pulumi.Output<string>;
   whatsappGraphApiTokenArn: pulumi.Output<string>;
   whatsappWebhookVerifyTokenArn: pulumi.Output<string>;
   googleApplicationCredentialsJsonArn: pulumi.Output<string>;
@@ -157,6 +158,14 @@ export function createProviderParameters(args: {
     ignoreChanges: ["value"],
   });
 
+  const resendWebhookSecret = new aws.ssm.Parameter("resend-webhook-secret-param", {
+    name: `${basePath}/RESEND_WEBHOOK_SECRET`,
+    type: "SecureString",
+    value: "__UNSET__",
+  }, {
+    ignoreChanges: ["value"],
+  });
+
   const whatsappGraphApiToken = new aws.ssm.Parameter("whatsapp-graph-api-token-param", {
     name: `${basePath}/WHATSAPP_GRAPH_API_TOKEN`,
     type: "SecureString",
@@ -218,6 +227,7 @@ export function createProviderParameters(args: {
     sumaClientId.arn,
     sumaClientSecret.arn,
     resendApiKey.arn,
+    resendWebhookSecret.arn,
     whatsappGraphApiToken.arn,
     whatsappWebhookVerifyToken.arn,
     googleOauthClientId.arn,
@@ -263,6 +273,7 @@ export function createProviderParameters(args: {
     sumaClientIdArn: sumaClientId.arn,
     sumaClientSecretArn: sumaClientSecret.arn,
     resendApiKeyArn: resendApiKey.arn,
+    resendWebhookSecretArn: resendWebhookSecret.arn,
     whatsappGraphApiTokenArn: whatsappGraphApiToken.arn,
     whatsappWebhookVerifyTokenArn: whatsappWebhookVerifyToken.arn,
     googleApplicationCredentialsJsonArn: googleApplicationCredentialsJson.arn,

@@ -12,7 +12,6 @@ import logging
 import re
 from typing import Any, Literal
 
-from django.conf import settings
 from pydantic import BaseModel, Field
 
 from api.authenticate.models import Organization
@@ -21,6 +20,7 @@ from api.authenticate.org_membership import (
     user_belongs_to_organization,
     users_with_role,
 )
+from api.email_replies.threads import agent_address, create_email_thread, reply_address
 from api.utils.email_service import EmailAttachment, EmailService
 
 logger = logging.getLogger(__name__)
@@ -162,7 +162,7 @@ def _parse_user_id(identifier: str | int | None) -> int:
 def resolve_email_recipients(
     recipients: list[EmailRecipient | dict[str, Any]],
     organization: Organization,
-) -> tuple[list[str], int]:
+) -> tuple[list[Any], int]:
     from django.contrib.auth.models import User
 
     users_by_id: dict[int, User] = {}
@@ -189,12 +189,11 @@ def resolve_email_recipients(
         else:
             raise ValueError(f"Unknown recipient type: {recipient.type}")
 
-    deliverable: list[str] = []
+    deliverable: list[User] = []
     skipped_no_email = 0
     for user in users_by_id.values():
-        email = (user.email or "").strip()
-        if email:
-            deliverable.append(email)
+        if (user.email or "").strip():
+            deliverable.append(user)
         else:
             skipped_no_email += 1
 
@@ -225,13 +224,11 @@ def _send_email_impl(
     if not agent:
         raise ValueError("Agent not found")
 
-    to_addresses, skipped_no_email = resolve_email_recipients(recipients, organization)
+    recipient_users, skipped_no_email = resolve_email_recipients(recipients, organization)
+    to_addresses = [user.email.strip() for user in recipient_users]
 
-    from_domain = (
-        getattr(settings, "RESEND_FROM_DOMAIN", None) or "mail.masscer.ai"
-    ).strip()
     local_part = _agent_from_local_part(agent.slug)
-    from_email = f"{local_part}@{from_domain}"
+    from_email = agent_address(local_part)
 
     attachments: list[EmailAttachment] = []
     for attachment_id in attachment_ids:
@@ -249,6 +246,16 @@ def _send_email_impl(
     except ValueError as exc:
         raise ValueError("Email provider is not configured") from exc
 
+    thread = create_email_thread(
+        organization=organization,
+        agent=agent,
+        created_by_id=user_id,
+        source_conversation_id=conversation_id,
+        subject=subject,
+        html=html,
+        recipient_user_ids=[user.id for user in recipient_users],
+    )
+
     try:
         for i in range(0, len(to_addresses), _RESEND_MAX_RECIPIENTS):
             batch = to_addresses[i : i + _RESEND_MAX_RECIPIENTS]
@@ -259,6 +266,7 @@ def _send_email_impl(
                 from_email=from_email,
                 from_name=agent.name,
                 attachments=attachments or None,
+                reply_to=reply_address(local_part, thread),
             )
     except Exception as exc:
         logger.exception(
@@ -336,7 +344,9 @@ def get_tool(
             "Pass subject, html, and optional attachment_ids from list_attachments "
             "(including files from other conversations this user owns). "
             "Generate files with generate_document_file, generate_excel_file, or "
-            "generate_text_file when needed."
+            "generate_text_file when needed. "
+            "Recipients can reply to the email: each reply opens a conversation with "
+            "you for that person and your answer is emailed back to them."
         ),
         "parameters": SendEmailParams,
         "function": send_email,
