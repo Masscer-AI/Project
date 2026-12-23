@@ -18,6 +18,7 @@ from PIL.PngImagePlugin import PngInfo
 from pptx import Presentation
 from pptx.dml.color import RGBColor as PptxRGBColor
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
 from pptx.util import Emu
 from pptx.util import Pt as PptxPt
 
@@ -34,10 +35,10 @@ POSITIONS = ("top_left", "top_right", "bottom_left", "bottom_right")
 CONTENTS = ("logo_and_text", "logo", "text")
 DEFAULT_SETTINGS = {
     "content": "logo_and_text",
-    "image": {"mode": "off", "position": "bottom_right"},
-    "pdf": {"mode": "visible", "position": "top_right"},
-    "docx": {"mode": "visible", "position": "top_right"},
-    "pptx": {"mode": "off", "position": "top_right"},
+    "image": {"mode": "off", "position": "bottom_right", "opacity": 60},
+    "pdf": {"mode": "visible", "position": "top_right", "opacity": 60},
+    "docx": {"mode": "visible", "position": "top_right", "opacity": 60},
+    "pptx": {"mode": "off", "position": "top_right", "opacity": 60},
     "xlsx": {"mode": "off"},
 }
 WATERMARK_RESULT_DESCRIPTION = (
@@ -48,9 +49,10 @@ WATERMARK_RESULT_DESCRIPTION = (
 CLEAN_ORIGINAL_KEY = "watermark_clean_original"
 CLEAN_ORIGINAL_DIR = "message_attachments/watermark_originals"
 
-LOGO_OPACITY = 0.6
+MIN_OPACITY = 10
+MAX_OPACITY = 100
 LOGO_MAX_PIXELS = 400
-TEXT_GRAY = 0.45
+TEXT_GRAY = 0.08
 DOCX_LOGO_HEIGHT = Pt(18)
 DOCX_TEXT_SIZE = Pt(8)
 MARK_HEIGHT_RATIO = 0.035
@@ -58,8 +60,7 @@ MARK_MARGIN_RATIO = 0.025
 MARK_GAP_RATIO = 0.3
 IMAGE_MARK_HEIGHT_RATIO = 0.05
 IMAGE_MIN_MARK_HEIGHT = 16
-IMAGE_TEXT_OPACITY = 230
-IMAGE_TEXT_OUTLINE_OPACITY = 150
+IMAGE_TEXT_OPACITY_BOOST = 1.5
 JPEG_QUALITY = 95
 EXIF_IMAGE_DESCRIPTION = 270
 EXIF_ARTIST = 315
@@ -76,6 +77,7 @@ class Watermark:
     keywords: str = ""
     visible: bool = True
     position: str = "top_right"
+    opacity: float = 0.6
 
     @property
     def is_top(self) -> bool:
@@ -86,7 +88,7 @@ class Watermark:
         return self.position.endswith("left")
 
 
-def _faded_png(raw: bytes) -> bytes | None:
+def _faded_png(raw: bytes, opacity: float) -> bytes | None:
     try:
         image = Image.open(BytesIO(raw))
         image.load()
@@ -94,7 +96,7 @@ def _faded_png(raw: bytes) -> bytes | None:
         return None
     image = image.convert("RGBA")
     image.thumbnail((LOGO_MAX_PIXELS, LOGO_MAX_PIXELS))
-    image.putalpha(image.getchannel("A").point(lambda value: int(value * LOGO_OPACITY)))
+    image.putalpha(image.getchannel("A").point(lambda value: int(value * opacity)))
     out = BytesIO()
     image.save(out, format="PNG")
     return out.getvalue()
@@ -105,7 +107,7 @@ def _aspect_ratio(png: bytes) -> float:
     return width / height
 
 
-def _read_logo_png(organization: "Organization") -> bytes | None:
+def _read_logo_png(organization: "Organization", opacity: float) -> bytes | None:
     if not organization.logo:
         return None
     try:
@@ -114,7 +116,11 @@ def _read_logo_png(organization: "Organization") -> bytes | None:
     except (FileNotFoundError, OSError):
         logger.warning("Watermark logo missing for organization %s", organization.id)
         return None
-    return _faded_png(raw)
+    return _faded_png(raw, opacity)
+
+
+def _gray_on_white(opacity: float) -> int:
+    return round((1 - (1 - TEXT_GRAY) * opacity) * 255)
 
 
 def _office_author(current: str | None, watermark: Watermark) -> str:
@@ -156,7 +162,7 @@ def _add_docx_mark(part, watermark: Watermark) -> None:
         separator = " " if watermark.logo_png else ""
         run = paragraph.add_run(f"{separator}{watermark.text}")
         run.font.size = DOCX_TEXT_SIZE
-        gray = int(TEXT_GRAY * 255)
+        gray = _gray_on_white(watermark.opacity)
         run.font.color.rgb = RGBColor(gray, gray, gray)
 
 
@@ -195,6 +201,7 @@ def _stamp_pdf_page(page, watermark: Watermark, logo_xref: int) -> int:
             fontname="helv",
             fontsize=font_size,
             color=(TEXT_GRAY, TEXT_GRAY, TEXT_GRAY),
+            fill_opacity=watermark.opacity,
             overlay=True,
         )
     return logo_xref
@@ -238,9 +245,9 @@ def _stamp_image(image: Image.Image, watermark: Watermark) -> Image.Image:
             watermark.text,
             font=font,
             anchor="lm",
-            fill=(255, 255, 255, IMAGE_TEXT_OPACITY),
+            fill=(255, 255, 255, min(255, round(255 * watermark.opacity * IMAGE_TEXT_OPACITY_BOOST))),
             stroke_width=outline,
-            stroke_fill=(0, 0, 0, IMAGE_TEXT_OUTLINE_OPACITY),
+            stroke_fill=(0, 0, 0, round(255 * watermark.opacity)),
         )
     return Image.alpha_composite(base, layer)
 
@@ -288,8 +295,11 @@ def _stamp_slide(slide, watermark: Watermark, slide_width: int, slide_height: in
         run = paragraph.add_run()
         run.text = watermark.text
         run.font.size = PptxPt(max(8, round(Emu(height).pt * 0.5)))
-        gray = int(TEXT_GRAY * 255)
+        gray = round(TEXT_GRAY * 255)
         run.font.color.rgb = PptxRGBColor(gray, gray, gray)
+        color = run.font._element.find(qn("a:solidFill")).find(qn("a:srgbClr"))
+        alpha = color.makeelement(qn("a:alpha"), {"val": str(round(watermark.opacity * 100000))})
+        color.append(alpha)
 
 
 def resolve_watermark_settings(stored: dict | None) -> dict:
@@ -319,6 +329,15 @@ def validate_watermark_settings(payload) -> dict:
             file_type in METADATA_ONLY_FILE_TYPES or entry["position"] not in POSITIONS
         ):
             raise ValueError(f"{file_type}.position must be one of: {', '.join(POSITIONS)}")
+        opacity = entry.get("opacity", MIN_OPACITY)
+        if (
+            ("opacity" in entry and file_type in METADATA_ONLY_FILE_TYPES)
+            or type(opacity) is not int
+            or not MIN_OPACITY <= opacity <= MAX_OPACITY
+        ):
+            raise ValueError(
+                f"{file_type}.opacity must be a whole number from {MIN_OPACITY} to {MAX_OPACITY}"
+            )
     return resolve_watermark_settings(payload)
 
 
@@ -334,7 +353,8 @@ def get_organization_watermark(organization: "Organization | None", file_type: s
         return Watermark(organization_name=organization.name, keywords=keywords, visible=False)
 
     content = settings["content"]
-    logo_png = _read_logo_png(organization) if content != "text" else None
+    opacity = settings[file_type]["opacity"] / 100
+    logo_png = _read_logo_png(organization, opacity) if content != "text" else None
     text = keywords if content != "logo" else ""
     if not logo_png and not text:
         text = keywords or organization.name
@@ -345,6 +365,7 @@ def get_organization_watermark(organization: "Organization | None", file_type: s
         logo_aspect_ratio=_aspect_ratio(logo_png) if logo_png else 1.0,
         keywords=keywords,
         position=settings[file_type]["position"],
+        opacity=opacity,
     )
 
 

@@ -68,10 +68,12 @@ import {
   FileButton,
   Group,
   Image,
+  Input,
   Loader,
   Modal,
   NativeSelect,
   Select,
+  Slider,
   Stack,
   Switch,
   Tabs,
@@ -143,10 +145,10 @@ const WATERMARK_POSITIONS = ["top_left", "top_right", "bottom_left", "bottom_rig
 const WATERMARK_CONTENTS = ["logo_and_text", "logo", "text"] as const;
 const DEFAULT_WATERMARK_SETTINGS: TWatermarkSettings = {
   content: "logo_and_text",
-  image: { mode: "off", position: "bottom_right" },
-  pdf: { mode: "visible", position: "top_right" },
-  docx: { mode: "visible", position: "top_right" },
-  pptx: { mode: "off", position: "top_right" },
+  image: { mode: "off", position: "bottom_right", opacity: 60 },
+  pdf: { mode: "visible", position: "top_right", opacity: 60 },
+  docx: { mode: "visible", position: "top_right", opacity: 60 },
+  pptx: { mode: "off", position: "top_right", opacity: 60 },
   xlsx: { mode: "off" },
 };
 
@@ -161,12 +163,14 @@ const WATERMARK_PREVIEW_SIZES: Record<(typeof WATERMARK_PREVIEW_FILE_TYPES)[numb
 function WatermarkPreview({
   fileType,
   position,
+  opacity,
   logoSrc,
   text,
   label,
 }: {
   fileType: (typeof WATERMARK_PREVIEW_FILE_TYPES)[number];
   position: TWatermarkSettings["image"]["position"];
+  opacity: number;
   logoSrc: string | null;
   text: string;
   label: string;
@@ -198,7 +202,7 @@ function WatermarkPreview({
           wrap="nowrap"
           style={{ position: "absolute", [vertical]: 6, [horizontal]: 6, maxWidth: width - 12 }}
         >
-          {logoSrc && <img src={logoSrc} alt="" style={{ height: 12, opacity: 0.6 }} />}
+          {logoSrc && <img src={logoSrc} alt="" style={{ height: 12, opacity: opacity / 100 }} />}
           {text && (
             <span
               style={{
@@ -207,7 +211,8 @@ function WatermarkPreview({
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
-                color: isImage ? "#ffffff" : "#737373",
+                color: isImage ? "#ffffff" : "#151515",
+                opacity: isImage ? Math.min(1, (opacity / 100) * 1.5) : opacity / 100,
                 textShadow: isImage ? "0 0 2px rgba(0,0,0,0.8)" : undefined,
               }}
             >
@@ -1432,6 +1437,25 @@ export default function OrganizationPage() {
                                   )}
                                 />
                               )}
+                              {!metadataOnly && (
+                                <Input.Wrapper
+                                  label={`${t("organization-watermark-opacity")}: ${orgForm.values.watermark_settings[fileType].opacity}%`}
+                                >
+                                  <Slider
+                                    mt={10}
+                                    min={10}
+                                    max={100}
+                                    step={5}
+                                    label={(value) => `${value}%`}
+                                    disabled={
+                                      orgForm.values.watermark_settings[fileType].mode !== "visible"
+                                    }
+                                    {...orgForm.getInputProps(
+                                      `watermark_settings.${fileType}.opacity`
+                                    )}
+                                  />
+                                </Input.Wrapper>
+                              )}
                             </Group>
                           );
                         })}
@@ -1450,6 +1474,7 @@ export default function OrganizationPage() {
                                   key={fileType}
                                   fileType={fileType}
                                   position={orgForm.values.watermark_settings[fileType].position}
+                                  opacity={orgForm.values.watermark_settings[fileType].opacity}
                                   logoSrc={watermarkPreviewLogoSrc}
                                   text={watermarkPreviewText}
                                   label={t(`organization-watermark-type-${fileType}`)}

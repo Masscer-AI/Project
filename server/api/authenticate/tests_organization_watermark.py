@@ -108,7 +108,7 @@ class OrganizationWatermarkUpdateTests(TestCase):
             {
                 "watermark_settings": {
                     "content": "logo",
-                    "image": {"mode": "visible", "position": "bottom_left"},
+                    "image": {"mode": "visible", "position": "bottom_left", "opacity": 35},
                     "xlsx": {"mode": "metadata"},
                 }
             },
@@ -117,9 +117,9 @@ class OrganizationWatermarkUpdateTests(TestCase):
         self.assertEqual(response.status_code, 200)
         settings = response.json()["watermark_settings"]
         self.assertEqual(settings["content"], "logo")
-        self.assertEqual(settings["image"], {"mode": "visible", "position": "bottom_left"})
+        self.assertEqual(settings["image"], {"mode": "visible", "position": "bottom_left", "opacity": 35})
         self.assertEqual(settings["xlsx"], {"mode": "metadata"})
-        self.assertEqual(settings["docx"], {"mode": "visible", "position": "top_right"})
+        self.assertEqual(settings["docx"], {"mode": "visible", "position": "top_right", "opacity": 60})
         self.org.refresh_from_db()
         self.assertEqual(self.org.watermark_settings, settings)
 
@@ -140,7 +140,7 @@ class OrganizationWatermarkUpdateTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.org.refresh_from_db()
-        self.assertEqual(self.org.watermark_settings["pptx"], {"mode": "visible", "position": "top_right"})
+        self.assertEqual(self.org.watermark_settings["pptx"], {"mode": "visible", "position": "top_right", "opacity": 60})
 
     def test_invalid_settings_are_rejected(self):
         for settings in ({"xlsx": {"mode": "visible"}}, {"image": {"position": "center"}}, "{not json"):
@@ -157,5 +157,5 @@ class OrganizationWatermarkUpdateTests(TestCase):
         )
 
         org_data = next(o for o in response.json() if o["id"] == str(self.org.id))
-        self.assertEqual(org_data["watermark_settings"]["pdf"], {"mode": "visible", "position": "top_right"})
+        self.assertEqual(org_data["watermark_settings"]["pdf"], {"mode": "visible", "position": "top_right", "opacity": 60})
         self.assertEqual(org_data["watermark_settings"]["image"]["mode"], "off")

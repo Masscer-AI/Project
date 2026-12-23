@@ -230,10 +230,10 @@ export type TWatermarkFileType = "image" | "pdf" | "docx" | "pptx" | "xlsx";
 
 export type TWatermarkSettings = {
   content: "logo_and_text" | "logo" | "text";
-  image: { mode: TWatermarkMode; position: TWatermarkPosition };
-  pdf: { mode: TWatermarkMode; position: TWatermarkPosition };
-  docx: { mode: TWatermarkMode; position: TWatermarkPosition };
-  pptx: { mode: TWatermarkMode; position: TWatermarkPosition };
+  image: { mode: TWatermarkMode; position: TWatermarkPosition; opacity: number };
+  pdf: { mode: TWatermarkMode; position: TWatermarkPosition; opacity: number };
+  docx: { mode: TWatermarkMode; position: TWatermarkPosition; opacity: number };
+  pptx: { mode: TWatermarkMode; position: TWatermarkPosition; opacity: number };
   xlsx: { mode: TWatermarkMode };
 };
 

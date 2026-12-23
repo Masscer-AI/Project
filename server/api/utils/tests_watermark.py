@@ -116,8 +116,8 @@ class WatermarkSettingsTests(SimpleTestCase):
     def test_partial_settings_keep_other_defaults(self):
         settings = validate_watermark_settings({"image": {"mode": "visible"}, "content": "logo"})
 
-        self.assertEqual(settings["image"], {"mode": "visible", "position": "bottom_right"})
-        self.assertEqual(settings["docx"], {"mode": "visible", "position": "top_right"})
+        self.assertEqual(settings["image"], {"mode": "visible", "position": "bottom_right", "opacity": 60})
+        self.assertEqual(settings["docx"], {"mode": "visible", "position": "top_right", "opacity": 60})
         self.assertEqual(settings["content"], "logo")
 
     def test_invalid_settings_are_rejected(self):
@@ -129,11 +129,68 @@ class WatermarkSettingsTests(SimpleTestCase):
             {"pdf": {"mode": "visible", "position": "center"}},
             {"xlsx": {"mode": "visible"}},
             {"xlsx": {"mode": "metadata", "position": "top_left"}},
+            {"xlsx": {"mode": "metadata", "opacity": 50}},
+            {"image": {"opacity": 5}},
+            {"image": {"opacity": 101}},
+            {"image": {"opacity": 50.5}},
+            {"image": {"opacity": "60"}},
+            {"image": {"opacity": True}},
             {"docx": "visible"},
         ]
         for payload in invalid:
             with self.subTest(payload=payload), self.assertRaises(ValueError):
                 validate_watermark_settings(payload)
+
+
+class WatermarkOpacityTests(SimpleTestCase):
+    def _logo_alpha(self, marked_docx: bytes) -> int:
+        document = Document(BytesIO(marked_docx))
+        blip = document.sections[0].header._element.xpath(".//a:blip")[0]
+        relation_id = blip.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed")
+        blob = document.sections[0].header.part.related_parts[relation_id].blob
+        return Image.open(BytesIO(blob)).getchannel("A").getextrema()[1]
+
+    def test_docx_text_gets_lighter_as_opacity_drops(self):
+        grays = []
+        for opacity in (1.0, 0.6, 0.2):
+            result = apply_docx_watermark(_docx(), Watermark("Acme", "Confidencial", opacity=opacity))
+            run = Document(BytesIO(result)).sections[0].header.paragraphs[0].runs[0]
+            grays.append(run.font.color.rgb[0])
+
+        self.assertEqual(grays, sorted(grays))
+        self.assertLess(grays[0], 30)
+        self.assertEqual(grays[1], 114)
+        self.assertGreater(grays[2], 200)
+
+    def test_pdf_text_uses_the_opacity(self):
+        result = apply_pdf_watermark(_pdf(pages=1), Watermark("Acme", "Confidencial", opacity=0.3))
+
+        document = fitz.open(stream=result, filetype="pdf")
+        graphics_states = [
+            document.xref_object(xref) for xref in range(1, document.xref_length())
+            if "/ca " in document.xref_object(xref)
+        ]
+        self.assertTrue(any("/ca .3" in state for state in graphics_states), graphics_states)
+
+    def test_image_mark_changes_pixels_less_at_low_opacity(self):
+        original = Image.open(BytesIO(_photo())).convert("RGB")
+        totals = []
+        for opacity in (1.0, 0.2):
+            marked = apply_image_watermark(
+                _photo(), Watermark("Acme", "Confidencial", _png(), 2.0, opacity=opacity)
+            )
+            difference = ImageChops.difference(original, Image.open(BytesIO(marked)).convert("RGB"))
+            totals.append(sum(sum(pixel) for pixel in difference.getdata()))
+
+        self.assertGreater(totals[0], totals[1] * 1.2)
+        self.assertGreater(totals[1], 0)
+
+    def test_pptx_text_carries_alpha(self):
+        result = apply_pptx_watermark(_pptx(slides=1), Watermark("Acme", "Confidencial", opacity=0.4))
+
+        slide = Presentation(BytesIO(result)).slides[0]
+        alphas = slide.shapes[0]._element.xpath(".//a:srgbClr/a:alpha/@val")
+        self.assertEqual(alphas, ["40000"])
 
 
 class ApplyDocxWatermarkTests(SimpleTestCase):
@@ -434,6 +491,18 @@ class OrganizationWatermarkTests(TestCase):
 
         self.assertIsNone(watermark.logo_png)
         self.assertEqual(watermark.text, "Acme Org")
+
+    def test_opacity_setting_reaches_the_logo_and_the_mark(self):
+        self._enable("Confidencial", docx={"mode": "visible", "opacity": 100}, pdf={"opacity": 20})
+        self._set_logo(_png(300, 100), "logo.png")
+
+        full = get_organization_watermark(self.org, "docx")
+        faint = get_organization_watermark(self.org, "pdf")
+
+        self.assertEqual(full.opacity, 1.0)
+        self.assertEqual(Image.open(BytesIO(full.logo_png)).getchannel("A").getextrema(), (255, 255))
+        self.assertEqual(faint.opacity, 0.2)
+        self.assertEqual(Image.open(BytesIO(faint.logo_png)).getchannel("A").getextrema(), (51, 51))
 
     def test_logo_is_faded_and_keeps_aspect_ratio(self):
         self._enable()

@@ -24,7 +24,8 @@ The Word and PDF defaults match what the feature did before the per-type setting
 
 - **Which organization**: the one the agent task resolved, which reaches each tool as `organization_id` in its context. Never read `conversation.organization` alone: app chats usually leave it empty, so the task falls back to the agent's organization and then the user's. `watermark_organization()` uses the conversation's only when no `organization_id` was passed.
 - **The agent is told**: each tool result has a `watermark` field (`visible`, `metadata`, or `none`), so the agent knows what was applied and doesn't add a mark of its own.
-- **Visible mark**: the organization's logo at 60% opacity, the text, or both, as `content` says. It goes in the chosen corner of every page, slide, or image. In Word, top positions use the page header and bottom positions use the footer.
+- **Visible mark**: the organization's logo, the text, or both, as `content` says. It goes in the chosen corner of every page, slide, or image. In Word, top positions use the page header and bottom positions use the footer.
+- **Opacity**: each file type with a visible mark has an `opacity` from 10 to 100 (percent). The default is 60. It applies to the logo and the text. Word can't make text transparent, so there the text colour is blended toward white instead, which assumes a white page.
 - **Nothing to show**: if `content` leaves the mark empty (no usable logo, no text), the mark shows the watermark text, or the organization's name when there is no text. SVG logos can't be placed, so they count as no logo.
 - **Metadata**: written in both the metadata and visible modes. The author is set to the organization's name, unless the file already has a real author. The watermark text goes into the keywords (the description for images).
 - **Never write "Masscer" into a file.** Organizations can use a white-label portal (`OrganizationTenant.hide_powered_by`), so files carry only the organization's identity.
@@ -40,7 +41,7 @@ The Word and PDF defaults match what the feature did before the per-type setting
 ## Known Gaps
 
 - PDF text uses Helvetica, which covers Spanish accents but not characters such as Chinese or emoji.
-- Size and opacity are fixed.
+- Size is fixed.
 - Rotated PDF pages are not handled; the mark is placed as if the page were not rotated.
 - Clean originals are read with a local file path, like the image tools read attachments. Remote storage would need both changed.
 - The preview in the settings card is drawn in the browser, not rendered from a real file. It shows position and content, not exact size, and it uses the saved logo, not one picked but not yet saved.
