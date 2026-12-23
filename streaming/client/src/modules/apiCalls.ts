@@ -2571,6 +2571,23 @@ export type TPldEntity = {
   } | null;
 };
 
+export type TPldNextStep = {
+  code: string;
+  actor: "reviewer" | "counterparty" | "system" | "done";
+  params: {
+    count?: number;
+    semaphore?: string;
+    sent_at?: string | null;
+    completed_at?: string | null;
+    signers?: {
+      name: string;
+      email: string;
+      status: "pending" | "signed" | "rejected";
+      signed_at: string | null;
+    }[];
+  };
+};
+
 export type TPldScreeningReview = {
   decision: "approved" | "info_requested";
   comment: string;
@@ -2612,6 +2629,7 @@ export type TPldEntityProgress = {
   screening_verdict: string;
   screening_notes: string;
   screened_at?: string | null;
+  next_step?: TPldNextStep;
   screening_reviews?: TPldScreeningReview[];
   screening_requests?: TPldScreeningRequest[];
   screening_searches?: {

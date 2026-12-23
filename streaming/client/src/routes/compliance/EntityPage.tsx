@@ -52,6 +52,7 @@ import {
   TPldEntity,
   TPldEntityProgress,
   TPldMatrix,
+  TPldNextStep,
   TPldRun,
   TPldScreeningRequest,
   TPldScreeningReview,
@@ -241,6 +242,95 @@ function ScreeningListsCell({ group }: { group: TScreeningGroup }) {
   );
 }
 
+const NEXT_STEP_COLORS: Record<TPldNextStep["actor"], string> = {
+  reviewer: "violet",
+  counterparty: "orange",
+  system: "blue",
+  done: "green",
+};
+
+const SIGNER_COLORS: Record<string, string> = {
+  pending: "gray",
+  signed: "green",
+  rejected: "red",
+};
+
+function NextStepCard({
+  step,
+  packet,
+  downloading,
+  onDownloadPacket,
+}: {
+  step: TPldNextStep;
+  packet: "signed" | "draft" | "";
+  downloading: boolean;
+  onDownloadPacket: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const color = step.code === "packet_failed" ? "red" : NEXT_STEP_COLORS[step.actor];
+  const formatWhen = (value: string) =>
+    new Date(value).toLocaleString(i18n.language, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  const { params } = step;
+
+  return (
+    <Card
+      withBorder
+      p="lg"
+      style={{ borderLeft: `4px solid var(--mantine-color-${color}-6)` }}
+    >
+      <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
+        <Stack gap="xs" style={{ flex: 1, minWidth: 260 }}>
+          <Group gap="sm">
+            <Badge variant="light" color={color}>
+              {t(`compliance-next-actor-${step.actor}`)}
+            </Badge>
+            <Title order={4}>{t(`compliance-next-${step.code}-title`)}</Title>
+          </Group>
+          <Text size="sm">
+            {t(`compliance-next-${step.code}-body`, {
+              count: params.count ?? 0,
+              semaphore: params.semaphore
+                ? t(`compliance-risk-${params.semaphore}`, {
+                    defaultValue: params.semaphore,
+                  })
+                : "",
+              date: params.sent_at
+                ? formatWhen(params.sent_at)
+                : params.completed_at
+                  ? formatWhen(params.completed_at)
+                  : "",
+            })}
+          </Text>
+          {(params.signers || []).map((signer) => (
+            <Group key={signer.email} gap="sm" wrap="nowrap">
+              <Badge variant="light" color={SIGNER_COLORS[signer.status] || "gray"}>
+                {t(`compliance-next-signer-${signer.status}`)}
+              </Badge>
+              <Text size="sm" truncate>
+                {signer.name} · {signer.email}
+                {signer.signed_at ? ` · ${formatWhen(signer.signed_at)}` : ""}
+              </Text>
+            </Group>
+          ))}
+        </Stack>
+        {packet ? (
+          <Button
+            variant="light"
+            leftSection={<IconDownload size={16} />}
+            loading={downloading}
+            onClick={onDownloadPacket}
+          >
+            {t(`compliance-next-download-${packet}`)}
+          </Button>
+        ) : null}
+      </Group>
+    </Card>
+  );
+}
+
 const REVIEW_MESSAGE_LIMIT = 400;
 
 type TReviewMode = "comment" | "request";
@@ -407,17 +497,18 @@ export default function ComplianceEntityPage() {
     };
   }, [entityId, t]);
 
-  const ppePending = progress?.ppe_status === "pending";
+  const shouldPoll =
+    progress?.ppe_status === "pending" || progress?.next_step?.actor === "system";
 
   useEffect(() => {
-    if (!ppePending) return;
+    if (!shouldPoll) return;
     const timer = window.setInterval(() => {
       void getPldEntityProgress(entityId)
         .then(setProgress)
         .catch(() => undefined);
     }, 5000);
     return () => window.clearInterval(timer);
-  }, [entityId, ppePending]);
+  }, [entityId, shouldPoll]);
 
   const profileOptions = [
     { value: "", label: t("compliance-matrix-base") },
@@ -641,6 +732,19 @@ export default function ComplianceEntityPage() {
             </Group>
           </Group>
 
+          {progress?.next_step ? (
+            <NextStepCard
+              step={progress.next_step}
+              packet={progress.files.packet}
+              downloading={downloadingKey === "packet"}
+              onDownloadPacket={() =>
+                void handleDownload("packet", () =>
+                  downloadPldEntityPacket(entityId, progress.files.packet === "signed")
+                )
+              }
+            />
+          ) : null}
+
           {progress ? (
             <Grid gutter="lg">
               <Grid.Col span={{ base: 12, md: 4 }}>
@@ -832,6 +936,24 @@ export default function ComplianceEntityPage() {
                   <Card withBorder p="lg">
                     <Stack gap="xs">
                       <Title order={4}>{t("compliance-files-title")}</Title>
+                      {progress.files.packet ? (
+                        <Button
+                          variant="light"
+                          justify="space-between"
+                          rightSection={<IconDownload size={14} />}
+                          loading={downloadingKey === "packet"}
+                          onClick={() =>
+                            void handleDownload("packet", () =>
+                              downloadPldEntityPacket(
+                                entityId,
+                                progress.files.packet === "signed"
+                              )
+                            )
+                          }
+                        >
+                          {t(`compliance-files-packet-${progress.files.packet}`)}
+                        </Button>
+                      ) : null}
                       {progress.files.documents.length === 0 ? (
                         <Text size="sm" c="dimmed">{t("compliance-files-empty")}</Text>
                       ) : (
@@ -858,24 +980,6 @@ export default function ComplianceEntityPage() {
                           </Button>
                         ))
                       )}
-                      {progress.files.packet ? (
-                        <Button
-                          variant="subtle"
-                          justify="space-between"
-                          rightSection={<IconDownload size={14} />}
-                          loading={downloadingKey === "packet"}
-                          onClick={() =>
-                            void handleDownload("packet", () =>
-                              downloadPldEntityPacket(
-                                entityId,
-                                progress.files.packet === "signed"
-                              )
-                            )
-                          }
-                        >
-                          {t(`compliance-files-packet-${progress.files.packet}`)}
-                        </Button>
-                      ) : null}
                       <Group>
                         <Button
                           variant="light"

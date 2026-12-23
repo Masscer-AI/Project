@@ -320,6 +320,7 @@ def _entity_files(exp: PLDExpedient | None) -> dict:
 
 
 def _entity_progress(entity: PLDEntity) -> dict:
+    from api.compliance.next_step import entity_next_step
     from api.compliance.screening.review import screening_requests
     from api.compliance.screening.subjects import screening_subjects
 
@@ -331,6 +332,7 @@ def _entity_progress(entity: PLDEntity) -> dict:
     return {
         "rfc": _entity_rfc(entity),
         "steps": _progress_steps(entity, exp),
+        "next_step": entity_next_step(entity, exp),
         "documents": _document_counts(entity, exp),
         "screening_hit_count": _payload_hit_count(
             exp.screening_payload if exp else {}, "checks", "searches"
