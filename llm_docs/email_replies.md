@@ -22,7 +22,8 @@ A reply is processed only when all of these hold. Otherwise it is logged and dro
 - Later replies from the same person, to the original email or to the agent's answers, go to that same conversation (`EmailThreadConversation`).
 - The agent runs with its saved tools (`pre_approved_tools`) and is billed to the person who replied. The system prompt tells it that its answer is emailed back and that it must not call `send_email` to answer.
 - Quoted history ("On … wrote:", "El … escribió:", Outlook headers, `>` lines) is cut from the reply before the agent sees it.
-- Attachments are saved to the conversation, at most 10 files of 20 MB each. Inline images such as signatures are skipped.
+- Attachments are saved to the conversation, at most 10 files of 20 MB each.
+- Images pasted into the body (inline JPEG, PNG, WebP or GIF) are saved too, but only from 15 KB up, so signature logos and tracking pixels stay out. Other inline files are skipped.
 
 ## The answer
 
@@ -41,4 +42,5 @@ A reply is processed only when all of these hold. Otherwise it is logged and dro
 - If the agent hands off to another agent, the handoff message is emailed and the second agent's answer stays in the web conversation only.
 - Replies from addresses that didn't receive the email (for example a forward to a colleague) are dropped.
 - Quote stripping is a heuristic and may leave or cut text for unusual mail apps.
+- The 15 KB limit is a heuristic: a large signature banner still reaches the agent, and a very small pasted image doesn't.
 - Live Resend delivery to the webhook is not covered by tests: they mock the Resend API.

@@ -12,7 +12,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from api.ai_layers.models import Agent, LanguageModel
 from api.authenticate.models import Organization, UserProfile
 from api.consumption.models import Currency
-from api.messaging.models import Conversation, Message
+from api.messaging.models import Conversation, Message, MessageAttachment
 from api.providers.models import AIProvider
 
 from .inbound import prepare_inbound_reply, strip_quoted_reply
@@ -241,41 +241,98 @@ class EmailRepliesFlowTests(TestCase):
         self.assertIsNone(prepare_inbound_reply("email-1", service))
         service.get_received_email.assert_not_called()
 
-    def test_attachments_are_stored_and_inline_images_skipped(self):
+    def _prepare_with_attachments(self, items: list[dict], downloads: dict[str, bytes]):
         received = _received_email(
             self.thread,
             attachments=[
-                {"id": "a1", "filename": "q4.xlsx", "content_disposition": "attachment"},
-                {"id": "a2", "filename": "logo.png", "content_disposition": "inline"},
+                {k: v for k, v in item.items() if k not in ("size", "download_url")}
+                for item in items
             ],
         )
         service = self._service(received)
-        service.list_received_email_attachments.return_value = [
+        service.list_received_email_attachments.return_value = items
+
+        def fake_get(url, timeout):
+            response = Mock(content=downloads[url])
+            response.raise_for_status.return_value = None
+            return response
+
+        with patch("api.email_replies.inbound.requests.get", side_effect=fake_get) as get:
+            prepared = prepare_inbound_reply("email-1", service)
+        stored = MessageAttachment.objects.filter(
+            id__in=[i["attachment_id"] for i in prepared.user_inputs if i["type"] == "input_attachment"]
+        )
+        return prepared, get, stored
+
+    def test_regular_attachment_and_large_inline_image_are_stored(self):
+        photo = b"x" * (20 * 1024)
+        items = [
             {
                 "id": "a1",
-                "filename": "q4.xlsx",
+                "filename": "q4.pdf",
                 "size": 5,
-                "content_type": "application/vnd.ms-excel",
+                "content_type": "application/pdf",
                 "content_disposition": "attachment",
                 "download_url": "https://cdn.resend.app/a1",
             },
             {
                 "id": "a2",
-                "filename": "logo.png",
-                "size": 5,
-                "content_type": "image/png",
+                "filename": "",
+                "size": len(photo),
+                "content_type": "image/png; name=image.png",
                 "content_disposition": "inline",
+                "content_id": "img001",
                 "download_url": "https://cdn.resend.app/a2",
             },
         ]
-        download = Mock(content=b"bytes")
-        download.raise_for_status.return_value = None
-        with patch("api.email_replies.inbound.requests.get", return_value=download) as get:
-            prepared = prepare_inbound_reply("email-1", service)
+        prepared, get, stored = self._prepare_with_attachments(
+            items,
+            {"https://cdn.resend.app/a1": b"%PDF-", "https://cdn.resend.app/a2": photo},
+        )
 
-        get.assert_called_once_with("https://cdn.resend.app/a1", timeout=60)
-        attachment_inputs = [i for i in prepared.user_inputs if i["type"] == "input_attachment"]
-        self.assertEqual(len(attachment_inputs), 1)
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(
+            {(a.metadata["name"], a.content_type) for a in stored},
+            {("q4.pdf", "application/pdf"), ("inline-image.png", "image/png")},
+        )
+
+    def test_small_inline_images_and_inline_non_images_are_skipped(self):
+        items = [
+            {
+                "id": "logo",
+                "filename": "logo.png",
+                "size": 4 * 1024,
+                "content_type": "image/png",
+                "content_disposition": "inline",
+                "download_url": "https://cdn.resend.app/logo",
+            },
+            {
+                "id": "nosize",
+                "filename": "pixel.gif",
+                "size": 0,
+                "content_type": "image/gif",
+                "content_disposition": "inline",
+                "download_url": "https://cdn.resend.app/nosize",
+            },
+            {
+                "id": "inline-doc",
+                "filename": "calendar.ics",
+                "size": 50 * 1024,
+                "content_type": "text/calendar",
+                "content_disposition": "inline",
+                "download_url": "https://cdn.resend.app/inline-doc",
+            },
+        ]
+        prepared, get, stored = self._prepare_with_attachments(
+            items, {"https://cdn.resend.app/nosize": b"GIF89a"}
+        )
+
+        get.assert_called_once_with("https://cdn.resend.app/nosize", timeout=60)
+        self.assertFalse(stored.exists())
+        self.assertEqual(
+            prepared.user_inputs,
+            [{"type": "input_text", "text": "Yes, please send me the Q4 numbers."}],
+        )
 
     def test_webhook_rejects_bad_signature(self):
         body = json.dumps({"type": "email.received", "data": {"email_id": "email-1"}}).encode()

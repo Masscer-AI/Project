@@ -1,4 +1,5 @@
 import logging
+import mimetypes
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -21,6 +22,8 @@ logger = logging.getLogger(__name__)
 MAX_REPLY_TEXT_CHARS = 20000
 MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 MAX_ATTACHMENTS = 10
+MIN_INLINE_IMAGE_BYTES = 15 * 1024
+INLINE_IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
 
 _QUOTE_HEADER_RE = re.compile(
     r"^\s*(On|El|Le|Am)\s.{0,300}?(wrote|escribió|a écrit|schrieb)\s*:\s*$",
@@ -149,27 +152,45 @@ def _thread_conversation(thread: EmailThread, user: User) -> EmailThreadConversa
         )
 
 
+def _content_type(item: dict) -> str:
+    return (item.get("content_type") or "").split(";")[0].strip().lower()
+
+
+def _is_inline(item: dict) -> bool:
+    return (item.get("content_disposition") or "").lower() == "inline"
+
+
+def _may_be_wanted(item: dict) -> bool:
+    return not _is_inline(item) or _content_type(item) in INLINE_IMAGE_TYPES
+
+
+def _attachment_filename(item: dict) -> str:
+    filename = (item.get("filename") or "").strip()
+    if filename:
+        return filename[:200]
+    extension = mimetypes.guess_extension(_content_type(item)) or ""
+    return f"{'inline-image' if _is_inline(item) else 'attachment'}{extension}"
+
+
 def _store_attachments(
     inbound: InboundEmail,
     conversation: Conversation,
     user: User,
     service: EmailService,
 ) -> list[str]:
-    wanted = [
-        a for a in inbound.attachments if (a.get("content_disposition") or "") != "inline"
-    ]
-    if not wanted:
+    if not any(_may_be_wanted(a) for a in inbound.attachments):
         return []
 
     stored: list[str] = []
     for item in service.list_received_email_attachments(inbound.email_id):
-        if (item.get("content_disposition") or "") == "inline":
+        if not _may_be_wanted(item):
             continue
         if len(stored) >= MAX_ATTACHMENTS:
             break
         size = item.get("size") or 0
         url = item.get("download_url")
-        if not url or size > MAX_ATTACHMENT_BYTES:
+        too_small_inline = _is_inline(item) and size and size < MIN_INLINE_IMAGE_BYTES
+        if not url or size > MAX_ATTACHMENT_BYTES or too_small_inline:
             logger.info(
                 "email reply attachment skipped email_id=%s filename=%s size=%s",
                 inbound.email_id,
@@ -182,12 +203,14 @@ def _store_attachments(
         content = response.content
         if len(content) > MAX_ATTACHMENT_BYTES:
             continue
-        filename = (item.get("filename") or "attachment").strip()[:200]
+        if _is_inline(item) and len(content) < MIN_INLINE_IMAGE_BYTES:
+            continue
+        filename = _attachment_filename(item)
         attachment = MessageAttachment.objects.create(
             conversation=conversation,
             user=user,
             kind="file",
-            content_type=item.get("content_type") or "application/octet-stream",
+            content_type=_content_type(item) or "application/octet-stream",
             file=ContentFile(content, name=f"email-{uuid.uuid4().hex[:8]}-{filename}"),
             metadata={"name": filename, "source": "email_reply"},
         )
