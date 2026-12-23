@@ -1405,7 +1405,7 @@
   "compliance-sign-check-id": "La identificacion oficial esta vigente.",
   "compliance-sign-back": "Volver a los datos",
   "compliance-sign-title": "Firma tu expediente",
-  "compliance-sign-sent": "La solicitud de firma se envio a {{email}}.",
+  "compliance-sign-sent": "La solicitud de firma se envió a {{email}}.",
   "compliance-sign-cta": "Firmar expediente",
   "compliance-sign-preparing": "Estamos preparando el documento para firma. Esto puede tardar un momento.",
   "compliance-sign-review": "La organizacion esta revisando tu expediente. Te avisaremos cuando puedas firmar.",
