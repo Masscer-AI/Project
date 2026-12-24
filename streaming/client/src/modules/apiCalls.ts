@@ -3035,9 +3035,23 @@ export type TPldFinding = {
   umas: number | null;
 };
 
+export type TPldCatalogLine = {
+  operator: ">=" | ">" | "always" | "condition";
+  umas: number | null;
+  mxn: string | null;
+};
+
 export type TPldThresholds = {
-  catalog: { version: string; status: string; cutoff: string };
-  activities: { code: string; label: string }[];
+  catalog: { version: string; status: string; cutoff: string; uma: string | null };
+  activities: {
+    code: string;
+    label: string;
+    identify: TPldCatalogLine;
+    notice: TPldCatalogLine;
+    art32: TPldCatalogLine | null;
+    accumulate: boolean;
+    note: string;
+  }[];
   profile: { status: string; months: { month: string; total: string; over: boolean }[] };
   beneficial_owner: { status: string; names: string[] };
   acts: {

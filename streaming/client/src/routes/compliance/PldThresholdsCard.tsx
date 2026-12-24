@@ -14,6 +14,7 @@ import {
   uploadPldActEvidence,
   uploadPldBankCsv,
 } from "../../modules/apiCalls";
+import { PldThresholdCatalog } from "./PldThresholdCatalog";
 
 function money(value: string | null) {
   if (!value) return null;
@@ -65,6 +66,7 @@ export function PldThresholdsCard({ entityId }: { entityId: string }) {
     <Stack gap="sm">
       <Text fw={600}>{t("compliance-thresholds-title")}</Text>
       <Text size="sm">{t("compliance-thresholds-provisional")}</Text>
+      {data ? <PldThresholdCatalog data={data} /> : null}
       {data ? (
         <Text size="sm">
           {t(`compliance-thresholds-owner-${data.beneficial_owner.status}`)}

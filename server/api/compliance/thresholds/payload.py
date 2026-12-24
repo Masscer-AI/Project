@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import defaultdict
 from decimal import Decimal
 
+from django.utils import timezone
+
 from api.compliance.models import (
     PLDAct,
     PLDBankMovement,
@@ -13,14 +15,15 @@ from api.compliance.models import (
     PLDTransactionalProfile,
 )
 from api.compliance.thresholds.engine import (
-    ACTIVITIES,
     CATALOG_CUTOFF,
     CATALOG_STATUS,
     CATALOG_VERSION,
     accumulation_findings,
     beneficial_owner_check,
+    catalog_table,
     evaluate_act,
     profile_deviation,
+    uma_on,
 )
 
 
@@ -31,6 +34,7 @@ def _text(value) -> str | None:
 
 
 def threshold_payload(entity) -> dict:
+    today = timezone.localdate()
     acts = list(
         PLDAct.objects.filter(entity=entity)
         .prefetch_related("evidence")
@@ -158,10 +162,9 @@ def threshold_payload(entity) -> dict:
             "version": CATALOG_VERSION,
             "status": CATALOG_STATUS,
             "cutoff": CATALOG_CUTOFF,
+            "uma": _text(uma_on(today)),
         },
-        "activities": [
-            {"code": code, "label": rule["label"]} for code, rule in ACTIVITIES.items()
-        ],
+        "activities": catalog_table(today),
         "profile": deviation,
         "beneficial_owner": beneficial_owner_check(entity.person_type, entity.metadata),
         "acts": act_payloads,

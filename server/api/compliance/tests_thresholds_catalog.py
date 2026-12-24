@@ -12,6 +12,7 @@ from api.compliance.risk.activities import activity_by_fraction, invoice_notice_
 from api.compliance.thresholds.engine import (
     ACTIVITIES,
     accumulation_findings,
+    catalog_table,
     evaluate_act,
 )
 
@@ -83,6 +84,19 @@ class ArticleSeventeenCatalogTests(SimpleTestCase):
         ]
 
         self.assertEqual(accumulation_findings(acts), {})
+
+
+class CatalogTableTests(SimpleTestCase):
+    def test_table_shows_pesos_for_the_day_and_marks_rules_without_amounts(self):
+        rows = {row["code"]: row for row in catalog_table(DAY)}
+
+        self.assertEqual(len(rows), len(ACTIVITIES))
+        self.assertEqual(rows["VIII"]["identify"], {"operator": ">=", "umas": 3210, "mxn": "376565.10"})
+        self.assertEqual(rows["XV"]["identify"]["operator"], ">")
+        self.assertEqual(rows["IV"]["identify"]["operator"], "always")
+        self.assertEqual(rows["XI"]["notice"]["operator"], "condition")
+        self.assertIsNone(rows["IV"]["art32"])
+        self.assertIn("comisión", rows["XVI"]["note"])
 
 
 class InvoiceNoticeCheckTests(SimpleTestCase):

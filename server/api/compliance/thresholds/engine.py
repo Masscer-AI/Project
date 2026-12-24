@@ -186,6 +186,23 @@ ACTIVITIES = {
     },
 }
 
+NOTES = {
+    "II-a": "Se mide el gasto mensual acumulado de la tarjeta.",
+    "V": "Construcción, desarrollo o intermediación con compraventa de inmuebles.",
+    "X": "Si no se puede determinar el monto trasladado o custodiado, siempre se avisa.",
+    "XI": "Se avisa cuando se hace una operación financiera en nombre y representación del cliente.",
+    "XII-A-a": "Se toma el precio pactado, el valor catastral o el comercial, el más alto.",
+    "XII": (
+        "Poderes irrevocables, sociedades, mutuos y créditos ante notario o corredor. "
+        "La compraventa de acciones tiene límite de efectivo de 3,210 UMA (art. 32, fracción VI)."
+    ),
+    "XIV-d": "Valor individual de cada pieza.",
+    "XIV-e": "Valor individual de cada pieza.",
+    "XIV": "Vehículos, máquinas de juego, materiales para tarjetas y materiales de blindaje.",
+    "XV": "Valor mensual de la renta.",
+    "XVI": "También se avisa si la comisión es de 4 UMA o más; esa regla todavía no se calcula.",
+}
+
 CASH_INSTRUMENTS = {"cash"}
 TRANSFER_INSTRUMENTS = {"spei", "other"}
 
@@ -448,3 +465,28 @@ def beneficial_owner_check(person_type: str, metadata: dict | None) -> dict:
     if not above:
         return {"status": "none_above_25", "names": []}
     return {"status": "identified", "names": above}
+
+
+def _line(rule: tuple, uma: Decimal | None) -> dict:
+    operator, umas = rule
+    mxn = uma * Decimal(umas) if uma is not None and umas is not None else None
+    return {"operator": operator, "umas": umas, "mxn": _text(mxn)}
+
+
+def catalog_table(day: date) -> list[dict]:
+    uma = uma_on(day)
+    rows = []
+    for code, rule in ACTIVITIES.items():
+        art32 = rule["art32_umas"]
+        rows.append(
+            {
+                "code": code,
+                "label": rule["label"],
+                "identify": _line(rule["identify"], uma),
+                "notice": _line(rule["notice"], uma),
+                "art32": _line((">=", art32), uma) if art32 is not None else None,
+                "accumulate": rule["accumulate"],
+                "note": NOTES.get(code, ""),
+            }
+        )
+    return rows
