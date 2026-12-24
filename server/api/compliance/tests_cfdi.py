@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from datetime import date
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -475,7 +476,7 @@ class CfdiImportTests(TestCase):
         )
         self.assertEqual(listed.json()["totals"][0]["issued_gross"], "100000.00")
 
-    def test_missing_rfc_can_be_set_once(self):
+    def test_missing_rfc_is_set_and_a_change_asks_first(self):
         self.entity.metadata = {"legal_name": "Cliente SA"}
         self.entity.save()
         self.self_entity.metadata = {"legal_name": "CFDI Org SA"}
@@ -509,9 +510,113 @@ class CfdiImportTests(TestCase):
             HTTP_AUTHORIZATION=self._auth(self.owner_token),
         )
         self.assertEqual(saved.status_code, 409)
+        self.assertEqual(
+            saved.json(),
+            {"error": "rfc-change-needs-confirm", "reason_required": False, "vouchers": 1, "acts": 0},
+        )
         self.entity.refresh_from_db()
         self.assertEqual(self.entity.metadata["rfc"], CLIENT_RFC)
         self.assertFalse(self.entity.operations_requested is False)
+
+    def _stored_invoice_with_act(self):
+        from api.compliance.models import PLDAct, PLDBankMovement, PLDCfdiVoucher
+
+        self._import_zip(
+            cfdi_xml(
+                uuid=INVOICE_UUID,
+                voucher_type="I",
+                issuer=ORG_RFC,
+                receiver=CLIENT_RFC,
+                total="100000.00",
+            ),
+            name="uno.xml",
+        )
+        voucher = PLDCfdiVoucher.objects.get(uuid=INVOICE_UUID)
+        act = PLDAct.objects.create(
+            organization=self.org,
+            entity=self.entity,
+            voucher=voucher,
+            activity="VIII",
+            legal_date=date(2026, 1, 15),
+            base_mxn=Decimal("100000.00"),
+        )
+        movement = PLDBankMovement.objects.create(
+            organization=self.org,
+            entity=self.entity,
+            booked_on=date(2026, 1, 15),
+            direction="credit",
+            amount=Decimal("100000.00"),
+            match_status="confirmed",
+            voucher=voucher,
+            act=act,
+        )
+        return voucher, act, movement
+
+    def _patch(self, body):
+        return self.client.patch(
+            f"/v1/compliance/entities/{self.entity.id}/",
+            body,
+            format="json",
+            HTTP_AUTHORIZATION=self._auth(self.owner_token),
+        )
+
+    def test_confirmed_counterparty_rfc_change_drops_the_old_invoices(self):
+        from api.compliance.models import PLDAct, PLDCfdiVoucher
+
+        _voucher, _act, movement = self._stored_invoice_with_act()
+        asked = self._patch({"rfc": "NEW010101AAA"})
+        self.assertEqual(asked.status_code, 409)
+        self.assertEqual(asked.json()["vouchers"], 1)
+        self.assertEqual(asked.json()["acts"], 1)
+        changed = self._patch({"rfc": "NEW010101AAA", "rfc_change_confirmed": True})
+        self.assertEqual(changed.status_code, 200, changed.content)
+        self.entity.refresh_from_db()
+        movement.refresh_from_db()
+        self.assertEqual(self.entity.metadata["rfc"], "NEW010101AAA")
+        self.assertEqual(self.entity.metadata["rfc_changes"][0]["previous_rfc"], CLIENT_RFC)
+        self.assertEqual(self.entity.metadata["rfc_changes"][0]["removed_acts"], 1)
+        self.assertFalse(PLDCfdiVoucher.objects.filter(entity=self.entity).exists())
+        self.assertFalse(PLDAct.objects.filter(entity=self.entity).exists())
+        self.assertEqual(movement.match_status, "unmatched")
+        self.assertIsNone(movement.voucher_id)
+
+    def test_signed_expedient_needs_a_reason_to_change_the_rfc(self):
+        self.expedient.status = "signed"
+        self.expedient.save()
+        asked = self._patch({"rfc": "NEW010101AAA", "rfc_change_confirmed": True})
+        self.assertEqual(asked.status_code, 409)
+        self.assertTrue(asked.json()["reason_required"])
+        changed = self._patch(
+            {
+                "rfc": "NEW010101AAA",
+                "rfc_change_confirmed": True,
+                "rfc_change_reason": "El RFC del formulario tenía un error de captura.",
+            }
+        )
+        self.assertEqual(changed.status_code, 200, changed.content)
+        self.entity.refresh_from_db()
+        self.assertEqual(
+            self.entity.metadata["rfc_changes"][0]["reason"],
+            "El RFC del formulario tenía un error de captura.",
+        )
+
+    def test_confirmed_company_rfc_change_drops_invoices_of_every_counterparty(self):
+        from api.compliance.models import PLDCfdiVoucher
+
+        self._stored_invoice_with_act()
+        asked = self._patch({"organization_rfc": "NEW010101AAA"})
+        self.assertEqual(asked.status_code, 409)
+        changed = self._patch({"organization_rfc": "NEW010101AAA", "rfc_change_confirmed": True})
+        self.assertEqual(changed.status_code, 200, changed.content)
+        self.self_entity.refresh_from_db()
+        self.assertEqual(self.self_entity.metadata["rfc"], "NEW010101AAA")
+        self.assertFalse(PLDCfdiVoucher.objects.filter(organization=self.org).exists())
+
+    def test_rfc_change_without_invoices_needs_no_confirmation(self):
+        changed = self._patch({"rfc": "NEW010101AAA"})
+        self.assertEqual(changed.status_code, 200, changed.content)
+        self.entity.refresh_from_db()
+        self.assertEqual(self.entity.metadata["rfc"], "NEW010101AAA")
 
     def test_threshold_vouchers_show_direction_and_reviewed_act(self):
         self.entity.metadata = {**self.entity.metadata, "vulnerable_activity_fraction": "VIII"}

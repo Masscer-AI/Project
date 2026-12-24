@@ -3006,6 +3006,39 @@ export const updatePldOperations = async (
   );
 };
 
+export type TPldRfcChangeCheck = {
+  reason_required: boolean;
+  vouchers: number;
+  acts: number;
+};
+
+export const savePldRfc = async (
+  entityId: string,
+  payload: {
+    rfc?: string;
+    organization_rfc?: string;
+    rfc_change_confirmed?: boolean;
+    rfc_change_reason?: string;
+  }
+): Promise<TPldRfcChangeCheck | null> => {
+  try {
+    await makeAuthenticatedRequest<TPldEntity>(
+      "PATCH",
+      `/v1/compliance/entities/${entityId}/`,
+      payload
+    );
+    return null;
+  } catch (error) {
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.data?.error === "rfc-change-needs-confirm"
+    ) {
+      return error.response.data as TPldRfcChangeCheck;
+    }
+    throw error;
+  }
+};
+
 export const uploadPldCfdiBatch = async (entityId: string, file: File) => {
   const body = new FormData();
   body.append("file", file);

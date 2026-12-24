@@ -53,6 +53,18 @@ class LegalRepresentativeData(BaseModel):
     identification: IdentificationData | None = None
 
 
+class RfcChange(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    previous_rfc: str = ""
+    new_rfc: str = ""
+    at: str = ""
+    by: str = ""
+    reason: str = ""
+    removed_vouchers: int = 0
+    removed_acts: int = 0
+
+
 class PersonaFisicaMetadata(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -83,6 +95,7 @@ class PersonaFisicaMetadata(BaseModel):
     foreign_operations: bool | None = None
     foreign_countries: str | None = None
     notice_invoices_done: bool = False
+    rfc_changes: list[RfcChange] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def fill_display_name(self):
@@ -121,6 +134,7 @@ class PersonaMoralMetadata(BaseModel):
     foreign_operations: bool | None = None
     foreign_countries: str | None = None
     notice_invoices_done: bool = False
+    rfc_changes: list[RfcChange] = Field(default_factory=list)
 
 
 def _filled(value: str | None) -> bool:

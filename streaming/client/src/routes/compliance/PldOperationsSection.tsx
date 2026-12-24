@@ -10,6 +10,7 @@ import {
   Collapse,
   FileButton,
   Group,
+  Modal,
   NativeSelect,
   Paper,
   ScrollArea,
@@ -17,6 +18,7 @@ import {
   Switch,
   Table,
   Text,
+  Textarea,
   TextInput,
   Title,
 } from "@mantine/core";
@@ -28,9 +30,11 @@ import {
   getPldOperations,
   getPldThresholds,
   savePldMonthlyProfile,
+  savePldRfc,
   savePldThresholdReview,
   TPldFinding,
   TPldOperations,
+  TPldRfcChangeCheck,
   TPldThresholds,
   TPldVoucher,
   updatePldOperations,
@@ -99,13 +103,87 @@ function StepTitle({ number, title }: { number: number; title: string }) {
   );
 }
 
+type TRfcField = "rfc" | "organization_rfc";
+
+function RfcField({
+  label,
+  description,
+  value,
+  busy,
+  onSave,
+}: {
+  label: string;
+  description?: string;
+  value: string;
+  busy: boolean;
+  onSave: (rfc: string) => Promise<boolean>;
+}) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  useEffect(() => {
+    setEditing(false);
+  }, [value]);
+
+  if (value && !editing) {
+    return (
+      <Group gap="xs">
+        <Text size="sm">
+          {label}: <b>{value}</b>
+        </Text>
+        <Button
+          size="compact-xs"
+          variant="subtle"
+          onClick={() => {
+            setDraft(value);
+            setEditing(true);
+          }}
+        >
+          {t("compliance-ops-rfc-change")}
+        </Button>
+      </Group>
+    );
+  }
+  return (
+    <Group align="flex-end">
+      <TextInput
+        label={label}
+        description={description}
+        value={draft}
+        onChange={(event) => setDraft(event.currentTarget.value)}
+      />
+      <Button
+        variant="default"
+        loading={busy}
+        onClick={() =>
+          void onSave(draft.trim().toUpperCase()).then((saved) => {
+            if (saved) setEditing(false);
+          })
+        }
+      >
+        {t("compliance-operations-rfc-save")}
+      </Button>
+      {editing ? (
+        <Button variant="subtle" onClick={() => setEditing(false)}>
+          {t("compliance-ops-cancel")}
+        </Button>
+      ) : null}
+    </Group>
+  );
+}
+
 export function PldOperationsSection({ entityId }: { entityId: string }) {
   const { t } = useTranslation();
   const [operations, setOperations] = useState<TPldOperations | null>(null);
   const [thresholds, setThresholds] = useState<TPldThresholds | null>(null);
   const [activity, setActivity] = useState("");
-  const [orgRfc, setOrgRfc] = useState("");
-  const [counterpartyRfc, setCounterpartyRfc] = useState("");
+  const [rfcChange, setRfcChange] = useState<{
+    field: TRfcField;
+    value: string;
+    check: TPldRfcChangeCheck;
+  } | null>(null);
+  const [rfcReason, setRfcReason] = useState("");
   const [counts, setCounts] = useState<TBatchCounts | null>(null);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -145,18 +223,39 @@ export function PldOperationsSection({ entityId }: { entityId: string }) {
     }
   };
 
-  const saveSettings = async (patch: {
-    operations_requested?: boolean;
-    rfc?: string;
-    organization_rfc?: string;
-  }) => {
+  const saveSettings = async (patch: { operations_requested?: boolean }) => {
     setBusy(true);
     try {
       await updatePldOperations(entityId, patch);
       setOperations(await getPldOperations(entityId));
-      if (patch.rfc || patch.organization_rfc) toast.success(t("compliance-operations-rfc-saved"));
     } catch {
       toast.error(t("compliance-operations-error"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveRfc = async (field: TRfcField, value: string, confirmed = false) => {
+    setBusy(true);
+    try {
+      const check = await savePldRfc(entityId, {
+        [field]: value,
+        rfc_change_confirmed: confirmed,
+        rfc_change_reason: rfcReason,
+      });
+      if (check) {
+        setRfcChange({ field, value, check });
+        return false;
+      }
+      setRfcChange(null);
+      setRfcReason("");
+      setCounts(null);
+      await loadAll();
+      toast.success(t("compliance-operations-rfc-saved"));
+      return true;
+    } catch {
+      toast.error(t("compliance-ops-rfc-error"));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -245,40 +344,75 @@ export function PldOperationsSection({ entityId }: { entityId: string }) {
           <Text size="sm" c="dimmed">
             {t("compliance-ops-step-rfc-help")}
           </Text>
-          {operations?.organization_rfc ? (
-            <Text size="sm">
-              {t("compliance-operations-org-rfc")}: <b>{operations.organization_rfc}</b>
-            </Text>
-          ) : (
-            <Group align="flex-end">
-              <TextInput
+          {operations ? (
+            <>
+              <RfcField
                 label={t("compliance-operations-org-rfc")}
                 description={t("compliance-ops-org-rfc-help")}
-                value={orgRfc}
-                onChange={(event) => setOrgRfc(event.currentTarget.value)}
+                value={operations.organization_rfc}
+                busy={busy}
+                onSave={(value) => saveRfc("organization_rfc", value)}
               />
-              <Button variant="default" loading={busy} onClick={() => void saveSettings({ organization_rfc: orgRfc })}>
-                {t("compliance-operations-rfc-save")}
-              </Button>
-            </Group>
-          )}
-          {operations?.counterparty_rfc ? (
-            <Text size="sm">
-              {t("compliance-operations-counterparty-rfc")}: <b>{operations.counterparty_rfc}</b>
-            </Text>
-          ) : (
-            <Group align="flex-end">
-              <TextInput
+              <RfcField
                 label={t("compliance-operations-counterparty-rfc")}
-                value={counterpartyRfc}
-                onChange={(event) => setCounterpartyRfc(event.currentTarget.value)}
+                value={operations.counterparty_rfc}
+                busy={busy}
+                onSave={(value) => saveRfc("rfc", value)}
               />
-              <Button variant="default" loading={busy} onClick={() => void saveSettings({ rfc: counterpartyRfc })}>
-                {t("compliance-operations-rfc-save")}
-              </Button>
-            </Group>
-          )}
+            </>
+          ) : null}
         </Stack>
+
+        <Modal
+          opened={Boolean(rfcChange)}
+          onClose={() => setRfcChange(null)}
+          title={t("compliance-ops-rfc-confirm-title")}
+        >
+          {rfcChange ? (
+            <Stack gap="sm">
+              <Text size="sm">{t("compliance-ops-rfc-confirm-new", { rfc: rfcChange.value })}</Text>
+              {rfcChange.field === "organization_rfc" ? (
+                <Text size="sm">{t("compliance-ops-rfc-confirm-company")}</Text>
+              ) : null}
+              {rfcChange.check.vouchers ? (
+                <Alert variant="light" color="red">
+                  <Stack gap={2}>
+                    <Text size="sm">
+                      {t("compliance-ops-rfc-remove-vouchers", { count: rfcChange.check.vouchers })}
+                    </Text>
+                    {rfcChange.check.acts ? (
+                      <Text size="sm">{t("compliance-ops-rfc-remove-acts", { count: rfcChange.check.acts })}</Text>
+                    ) : null}
+                    <Text size="sm">{t("compliance-ops-rfc-reupload")}</Text>
+                  </Stack>
+                </Alert>
+              ) : null}
+              {rfcChange.check.reason_required ? (
+                <Textarea
+                  label={t("compliance-ops-rfc-reason")}
+                  description={t("compliance-ops-rfc-reason-help")}
+                  autosize
+                  minRows={2}
+                  value={rfcReason}
+                  onChange={(event) => setRfcReason(event.currentTarget.value)}
+                />
+              ) : null}
+              <Group justify="flex-end">
+                <Button variant="default" onClick={() => setRfcChange(null)}>
+                  {t("compliance-ops-cancel")}
+                </Button>
+                <Button
+                  color="red"
+                  loading={busy}
+                  disabled={rfcChange.check.reason_required && !rfcReason.trim()}
+                  onClick={() => void saveRfc(rfcChange.field, rfcChange.value, true)}
+                >
+                  {t("compliance-ops-rfc-confirm-button")}
+                </Button>
+              </Group>
+            </Stack>
+          ) : null}
+        </Modal>
 
         <Stack gap="xs">
           <StepTitle number={2} title={t("compliance-ops-step-upload")} />

@@ -629,14 +629,24 @@ class PLDEntityDetailView(View):
             update_fields.append("operations_requested")
         if "rfc" in payload:
             previous_metadata = entity.metadata
-            err = assign_entity_rfc(entity, str(payload.get("rfc") or ""))
+            err = assign_entity_rfc(
+                entity,
+                str(payload.get("rfc") or ""),
+                request.user,
+                payload.get("rfc_change_confirmed") is True,
+                str(payload.get("rfc_change_reason") or ""),
+            )
             if err:
                 return err
             if entity.metadata is not previous_metadata:
                 update_fields.append("metadata")
         if "organization_rfc" in payload:
             err = assign_organization_rfc(
-                org, request.user, str(payload.get("organization_rfc") or "")
+                org,
+                request.user,
+                str(payload.get("organization_rfc") or ""),
+                payload.get("rfc_change_confirmed") is True,
+                str(payload.get("rfc_change_reason") or ""),
             )
             if err:
                 return err

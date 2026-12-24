@@ -6,6 +6,7 @@ import os
 from datetime import date
 
 from django.core.files.base import ContentFile
+from django.db import transaction
 from django.http import JsonResponse
 from django.utils.decorators import method_decorator
 from django.views import View
@@ -15,8 +16,26 @@ from api.authenticate.decorators.token_required import token_required
 from api.compliance.access import get_pld_organization_for_user
 from api.compliance.cfdi.import_batch import organization_rfc
 from api.compliance.cfdi.parse import MAX_CFDI_UPLOAD_BYTES, normalize_rfc, valid_rfc
+from api.compliance.cfdi.rfc_change import (
+    change_summary,
+    record_change,
+    remove_vouchers,
+    stale_vouchers,
+)
 from api.compliance.cfdi.totals import operations_payload, parse_query_date
-from api.compliance.models import PLDCfdiBatch, PLDEntity, PLDPersonType
+from api.compliance.models import (
+    PLD_CLOSED_STATUSES,
+    PLDCfdiBatch,
+    PLDEntity,
+    PLDPersonType,
+)
+
+
+def _confirm_needed(summary: dict, reason_required: bool):
+    return JsonResponse(
+        {"error": "rfc-change-needs-confirm", "reason_required": reason_required, **summary},
+        status=409,
+    )
 
 
 def _org_or_404(request):
@@ -88,24 +107,36 @@ def _store_upload(entity, user, source: str, uploaded, period_start, period_end)
     return batch, None
 
 
-def assign_entity_rfc(entity, raw: str):
+def assign_entity_rfc(entity, raw: str, user=None, confirmed: bool = False, reason: str = ""):
+    """Set the counterparty RFC; a change drops the invoices of the old pair once confirmed."""
     normalized = normalize_rfc(raw or "")
     if not valid_rfc(normalized):
         return JsonResponse({"error": "invalid-rfc"}, status=400)
     meta = entity.metadata if isinstance(entity.metadata, dict) else {}
     current = normalize_rfc(str(meta.get("rfc") or ""))
-    if current:
-        if current != normalized:
-            return JsonResponse({"error": "rfc-already-set"}, status=409)
+    if current == normalized:
         return None
-    updated = dict(meta)
-    updated["rfc"] = normalized
-    entity.metadata = updated
+    if not current:
+        updated = dict(meta)
+        updated["rfc"] = normalized
+        entity.metadata = updated
+        return None
+    expedient = entity.current_expedient()
+    reason_required = bool(expedient and expedient.status in PLD_CLOSED_STATUSES)
+    reason = (reason or "").strip()[:300]
+    stale = stale_vouchers(entity.organization, organization_rfc(entity.organization), entity, normalized)
+    summary = change_summary(stale)
+    if (summary["vouchers"] or reason_required) and (not confirmed or (reason_required and not reason)):
+        return _confirm_needed(summary, reason_required)
+    with transaction.atomic():
+        removed = remove_vouchers(stale)
+        entity.metadata = record_change(meta, current, normalized, user, reason, removed)
+        entity.save(update_fields=["metadata", "updated_at"])
     return None
 
 
-def assign_organization_rfc(org, user, raw: str):
-    """Set the company RFC only when the self entity does not have one yet."""
+def assign_organization_rfc(org, user, raw: str, confirmed: bool = False, reason: str = ""):
+    """Set the company RFC; a change drops the invoices of every old pair once confirmed."""
     normalized = normalize_rfc(raw or "")
     if not valid_rfc(normalized):
         return JsonResponse({"error": "invalid-rfc"}, status=400)
@@ -124,14 +155,22 @@ def assign_organization_rfc(org, user, raw: str):
         self_entity.save()
         return None
     current = organization_rfc(org)
-    if current:
-        if current != normalized:
-            return JsonResponse({"error": "rfc-already-set"}, status=409)
+    if current == normalized:
         return None
     meta = dict(self_entity.metadata or {})
-    meta["rfc"] = normalized
-    self_entity.metadata = meta
-    self_entity.save()
+    if not current:
+        meta["rfc"] = normalized
+        self_entity.metadata = meta
+        self_entity.save()
+        return None
+    stale = stale_vouchers(org, normalized)
+    summary = change_summary(stale)
+    if summary["vouchers"] and not confirmed:
+        return _confirm_needed(summary, False)
+    with transaction.atomic():
+        removed = remove_vouchers(stale)
+        self_entity.metadata = record_change(meta, current, normalized, user, (reason or "").strip()[:300], removed)
+        self_entity.save()
     return None
 
 
