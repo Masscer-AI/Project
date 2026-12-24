@@ -5,7 +5,8 @@ export const CLOSED = new Set(["signed", "delivered"]);
 export function entityDisplayName(entity: TPldEntity): string {
   const meta = entity.metadata || {};
   const name = meta.legal_name || meta.name;
-  return typeof name === "string" && name.trim() ? name.trim() : entity.id;
+  if (typeof name === "string" && name.trim()) return name.trim();
+  return entity.display_name || entity.email || entity.id;
 }
 
 export function riskBadgeColor(semaphore?: string) {

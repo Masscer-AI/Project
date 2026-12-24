@@ -1086,6 +1086,7 @@
   "compliance-ppe-retry-error": "No se pudo reintentar la consulta.",
   "compliance-no-counterparties": "Aun no hay contrapartes. Agrega un cliente o proveedor para iniciar un expediente.",
   "compliance-self-entity": "Esta organizacion",
+  "compliance-self-entity-open": "Ver el expediente de mi empresa",
   "compliance-person-type": "Tipo de persona",
   "compliance-relationship": "Relacion",
   "compliance-person-persona_moral": "Persona moral",

@@ -356,6 +356,17 @@ def _entity_progress(entity: PLDEntity) -> dict:
     }
 
 
+def _entity_display_name(entity: PLDEntity) -> str:
+    meta = entity.metadata if isinstance(entity.metadata, dict) else {}
+    for key in ("legal_name", "name"):
+        value = str(meta.get(key) or "").strip()
+        if value:
+            return value
+    if entity.relationship is None:
+        return entity.organization.name
+    return entity.email or ""
+
+
 def _entity_payload(entity: PLDEntity) -> dict:
     expedient = entity.current_expedient()
     risk = (
@@ -367,6 +378,7 @@ def _entity_payload(entity: PLDEntity) -> dict:
         "id": str(entity.id),
         "person_type": entity.person_type,
         "relationship": entity.relationship,
+        "display_name": _entity_display_name(entity),
         "email": entity.email or "",
         "rfc": _entity_rfc(entity),
         "ppe_screening_enabled": bool(entity.ppe_screening_enabled),
@@ -522,7 +534,7 @@ class PLDEntityListView(View):
             return err
         entities = (
             PLDEntity.objects.filter(organization=org)
-            .select_related("matrix_profile")
+            .select_related("matrix_profile", "organization")
             .prefetch_related("expedients", "invites")
             .order_by("-updated_at")
         )

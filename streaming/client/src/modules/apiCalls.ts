@@ -2550,6 +2550,7 @@ export type TPldEntity = {
   id: string;
   person_type: string;
   relationship: string | null;
+  display_name?: string;
   email?: string;
   rfc?: string;
   ppe_screening_enabled?: boolean;

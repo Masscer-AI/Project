@@ -210,13 +210,10 @@ export default function ComplianceHubPage() {
     return t("compliance-invite-none");
   };
 
-  const ordered = [...entities].sort((a, b) => {
-    if (a.relationship == null) return -1;
-    if (b.relationship == null) return 1;
-    return 0;
-  });
+  const selfEntity = entities.find((entity) => entity.relationship == null);
+  const counterparties = entities.filter((entity) => entity.relationship != null);
   const needle = query.trim().toLowerCase();
-  const visible = ordered.filter((entity) => {
+  const visible = counterparties.filter((entity) => {
     if (needle) {
       const blob = [
         entityDisplayName(entity),
@@ -227,8 +224,7 @@ export default function ComplianceHubPage() {
         .toLowerCase();
       if (!blob.includes(needle)) return false;
     }
-    if (relFilter === "self" && entity.relationship != null) return false;
-    if (relFilter !== "all" && relFilter !== "self" && entity.relationship !== relFilter) {
+    if (relFilter !== "all" && entity.relationship !== relFilter) {
       return false;
     }
     if (stageFilter !== "all" && entity.expedient?.status !== stageFilter) return false;
@@ -239,11 +235,13 @@ export default function ComplianceHubPage() {
     }
     return true;
   });
-  const openCount = entities.filter((entity) => !CLOSED.has(entity.expedient?.status || "")).length;
-  const actionCount = entities.filter(
+  const openCount = counterparties.filter(
+    (entity) => !CLOSED.has(entity.expedient?.status || "")
+  ).length;
+  const actionCount = counterparties.filter(
     (entity) => entity.expedient?.status === "action_required"
   ).length;
-  const highRiskCount = entities.filter((entity) =>
+  const highRiskCount = counterparties.filter((entity) =>
     HIGH_RISK.has(entity.expedient?.semaphore || "")
   ).length;
 
@@ -278,7 +276,7 @@ export default function ComplianceHubPage() {
             <Tabs.Panel value="counterparties">
               <SimpleGrid cols={{ base: 2, sm: 4 }} mb="lg">
                 <Card withBorder p="md">
-                  <Text size="xl" fw={600}>{entities.length}</Text>
+                  <Text size="xl" fw={600}>{counterparties.length}</Text>
                   <Text size="sm" c="dimmed">{t("compliance-count-files")}</Text>
                 </Card>
                 <Card withBorder p="md">
@@ -301,6 +299,14 @@ export default function ComplianceHubPage() {
                     {t("compliance-start-process-hint")}
                   </Text>
                   <Group gap="xs">
+                    {selfEntity?.expedient ? (
+                      <Button
+                        variant="default"
+                        onClick={() => navigate(`/compliance/entities/${selfEntity.id}`)}
+                      >
+                        {t("compliance-self-entity-open")}
+                      </Button>
+                    ) : null}
                     <Button
                       variant="default"
                       leftSection={<IconDownload size={16} />}
@@ -352,7 +358,6 @@ export default function ComplianceHubPage() {
                     }}
                     data={[
                       { value: "all", label: t("compliance-filter-all") },
-                      { value: "self", label: t("compliance-self-entity") },
                       { value: "cliente", label: t("compliance-rel-cliente") },
                       { value: "proveedor", label: t("compliance-rel-proveedor") },
                       { value: "ambos", label: t("compliance-rel-ambos") },
@@ -395,7 +400,7 @@ export default function ComplianceHubPage() {
                   <Stack align="center" py="xl">
                     <Loader color="violet" size="sm" />
                   </Stack>
-                ) : entities.length === 0 ? (
+                ) : counterparties.length === 0 ? (
                   <Text c="dimmed" ta="center" py="xl">
                     {t("compliance-no-counterparties")}
                   </Text>
@@ -431,9 +436,7 @@ export default function ComplianceHubPage() {
                             </Table.Td>
                             <Table.Td>{entity.rfc || "—"}</Table.Td>
                             <Table.Td>
-                              {entity.relationship
-                                ? t(`compliance-rel-${entity.relationship}`)
-                                : t("compliance-self-entity")}
+                              {t(`compliance-rel-${entity.relationship}`)}
                             </Table.Td>
                             <Table.Td>
                               {entity.expedient
@@ -457,7 +460,7 @@ export default function ComplianceHubPage() {
                               )}
                             </Table.Td>
                             <Table.Td>
-                              {entity.relationship ? inviteLabel(entity) : "—"}
+                              {inviteLabel(entity)}
                             </Table.Td>
                           </Table.Tr>
                         ))}

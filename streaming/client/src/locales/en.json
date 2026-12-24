@@ -1084,6 +1084,7 @@
   "compliance-ppe-retry-error": "Could not retry the check.",
   "compliance-no-counterparties": "No counterparties yet. Add a cliente or proveedor to start a file.",
   "compliance-self-entity": "This organization",
+  "compliance-self-entity-open": "View my organization's file",
   "compliance-person-type": "Person type",
   "compliance-relationship": "Relationship",
   "compliance-person-persona_moral": "Legal entity",
