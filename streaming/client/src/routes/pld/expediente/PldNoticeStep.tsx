@@ -13,14 +13,6 @@ function money(value: number) {
   });
 }
 
-function asAmount(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  const cleaned = String(value || "").replace(/[^0-9.]/g, "");
-  if (!cleaned) return null;
-  const parsed = Number(cleaned);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
 export function PldNoticeStep({
   row,
   onSaved,
@@ -68,20 +60,27 @@ export function PldNoticeStep({
         onContinue={() => undefined}
       />
       {invoices.map((slot) => {
-        const total = asAmount(slot.document?.extracted_payload?.total);
-        const over = limit != null && total != null && total > limit;
+        const check = slot.document?.notice_check;
+        const base = check?.base_mxn != null ? Number(check.base_mxn) : null;
+        const over = check?.state === "over";
         return (
           <Alert key={slot.slot_key} color={over ? "yellow" : "gray"} variant="light">
             <Text size="sm" fw={600}>
               {slot.document?.original_filename}
             </Text>
-            {total == null ? (
+            {!check || check.state === "pending" || base == null ? (
               <Text size="sm">{t("compliance-notice-amount-pending")}</Text>
             ) : (
               <Badge mt={6} variant="light" color={over ? "yellow" : "teal"}>
                 {over
-                  ? t("compliance-notice-over", { money: money(total) })
-                  : t("compliance-notice-under", { money: money(total) })}
+                  ? t("compliance-notice-over", {
+                      money: money(base),
+                      limit: money(Number(check.limit_mxn)),
+                    })
+                  : t("compliance-notice-under", {
+                      money: money(base),
+                      limit: money(Number(check.limit_mxn)),
+                    })}
               </Badge>
             )}
           </Alert>

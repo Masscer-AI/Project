@@ -32,6 +32,9 @@ def _prompt(entity) -> str:
         "When an aclaracion corrects an earlier fact, use the aclaracion. "
         "Use CRUCE DE LISTAS for the list-check status. Do not say those results are pending when that section has a result. "
         "Use MATRIZ DE RIESGO PLD for the A-J table: peso, nota, aporte, and the inherent sum. Do not say the score was missing from the prompt. "
+        "Show the OPINION DE CUMPLIMIENTO (32-D) result on the first page, next to the counterparty data. "
+        "For the people checked, list exactly the people in 'Personas y empresas consultadas', with their RFC as written there. "
+        "Use CONSULTA PEP for any PEP statement. Do not say a PEP check was done when that section says it was not. "
         "Keep the template layout. Do not add or remove pages. Write in Spanish.\n\n"
         + body
     )

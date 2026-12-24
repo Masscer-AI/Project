@@ -3181,6 +3181,12 @@ export type TPldExpedientDocument = {
   extraction_error?: string;
   curp_check?: Record<string, unknown>;
   ine_check?: Record<string, unknown>;
+  notice_check?: {
+    state: "over" | "under" | "pending";
+    base_mxn: string | null;
+    limit_mxn: string;
+    uma: string;
+  } | null;
 };
 
 export type TPldDocumentSlot = {

@@ -90,11 +90,10 @@ export function PldThresholdsCard({ entityId }: { entityId: string }) {
           label={t("compliance-thresholds-activity")}
           value={activity}
           onChange={(event) => setActivity(event.currentTarget.value)}
-          data={[
-            { value: "VIII", label: t("compliance-thresholds-activity-VIII") },
-            { value: "V", label: t("compliance-thresholds-activity-V") },
-            { value: "XV", label: t("compliance-thresholds-activity-XV") },
-          ]}
+          data={(data?.activities || []).map((item) => ({
+            value: item.code,
+            label: `${item.code} · ${t(`compliance-thresholds-activity-${item.code}`)}`,
+          }))}
         />
         <TextInput
           label={t("compliance-thresholds-date")}

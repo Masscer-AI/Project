@@ -5,9 +5,9 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-CATALOG_VERSION = "1.0.0-candidate"
+CATALOG_VERSION = "1.1.0-candidate"
 CATALOG_STATUS = "provisional"
-CATALOG_CUTOFF = "2026-12-15"
+CATALOG_CUTOFF = "2026-12-23"
 
 UMA_PERIODS = (
     (date(2025, 2, 1), date(2026, 2, 1), Decimal("113.14")),
@@ -15,11 +15,46 @@ UMA_PERIODS = (
 )
 
 ACTIVITIES = {
-    "VIII": {
-        "label": "Comercialización de vehículos",
-        "identify": (">=", 3210),
-        "notice": (">=", 6420),
+    "I": {
+        "label": "Juegos con apuesta, concursos y sorteos",
+        "identify": (">=", 325),
+        "notice": (">=", 645),
         "art32_umas": 3210,
+        "accumulate": True,
+    },
+    "II-a": {
+        "label": "Tarjetas de servicios o de crédito, gasto mensual",
+        "identify": (">=", 805),
+        "notice": (">=", 1285),
+        "art32_umas": None,
+        "accumulate": True,
+    },
+    "II-b": {
+        "label": "Tarjetas prepagadas",
+        "identify": (">=", 645),
+        "notice": (">=", 645),
+        "art32_umas": None,
+        "accumulate": True,
+    },
+    "II-c": {
+        "label": "Instrumentos de almacenamiento de valor monetario",
+        "identify": (">=", 645),
+        "notice": (">=", 645),
+        "art32_umas": None,
+        "accumulate": True,
+    },
+    "III": {
+        "label": "Cheques de viajero",
+        "identify": ("always", None),
+        "notice": (">=", 645),
+        "art32_umas": None,
+        "accumulate": True,
+    },
+    "IV": {
+        "label": "Mutuo, préstamos o créditos",
+        "identify": ("always", None),
+        "notice": (">=", 1605),
+        "art32_umas": None,
         "accumulate": True,
     },
     "V": {
@@ -29,11 +64,124 @@ ACTIVITIES = {
         "art32_umas": 8025,
         "accumulate": True,
     },
+    "V-Bis": {
+        "label": "Recursos para un desarrollo inmobiliario",
+        "identify": ("always", None),
+        "notice": (">=", 8025),
+        "art32_umas": None,
+        "accumulate": True,
+    },
+    "VI": {
+        "label": "Metales preciosos, piedras preciosas, joyas o relojes",
+        "identify": (">=", 805),
+        "notice": (">=", 1605),
+        "art32_umas": 3210,
+        "accumulate": True,
+    },
+    "VII": {
+        "label": "Obras de arte",
+        "identify": (">=", 2410),
+        "notice": (">=", 4815),
+        "art32_umas": 3210,
+        "accumulate": True,
+    },
+    "VIII": {
+        "label": "Comercialización de vehículos",
+        "identify": (">=", 3210),
+        "notice": (">=", 6420),
+        "art32_umas": 3210,
+        "accumulate": True,
+    },
+    "IX": {
+        "label": "Blindaje de vehículos o inmuebles",
+        "identify": (">=", 2410),
+        "notice": (">=", 4815),
+        "art32_umas": 3210,
+        "accumulate": True,
+    },
+    "X": {
+        "label": "Traslado o custodia de dinero o valores",
+        "identify": ("always", None),
+        "notice": (">=", 3210),
+        "art32_umas": None,
+        "accumulate": True,
+        "unknown_value_notice": True,
+    },
+    "XI": {
+        "label": "Servicios profesionales independientes",
+        "identify": ("always", None),
+        "notice": ("condition", None),
+        "art32_umas": None,
+        "accumulate": False,
+    },
+    "XII-A-a": {
+        "label": "Fe pública: derechos reales sobre inmuebles",
+        "identify": ("always", None),
+        "notice": (">=", 8000),
+        "art32_umas": 8025,
+        "accumulate": True,
+    },
+    "XII-A-d": {
+        "label": "Fe pública: fideicomisos traslativos o de garantía",
+        "identify": ("always", None),
+        "notice": (">=", 4000),
+        "art32_umas": None,
+        "accumulate": True,
+    },
+    "XII-B-a": {
+        "label": "Correduría: avalúos",
+        "identify": (">=", 8025),
+        "notice": (">=", 8025),
+        "art32_umas": None,
+        "accumulate": False,
+    },
+    "XII": {
+        "label": "Fe pública: otros actos que siempre se avisan",
+        "identify": ("always", None),
+        "notice": ("always", None),
+        "art32_umas": None,
+        "accumulate": False,
+    },
+    "XIII": {
+        "label": "Donativos a asociaciones sin fines de lucro",
+        "identify": (">=", 1605),
+        "notice": (">=", 3210),
+        "art32_umas": None,
+        "accumulate": True,
+    },
+    "XIV-d": {
+        "label": "Comercio exterior: joyas, relojes y metales, por pieza",
+        "identify": ("always", None),
+        "notice": (">=", 485),
+        "art32_umas": None,
+        "accumulate": False,
+    },
+    "XIV-e": {
+        "label": "Comercio exterior: obras de arte, por pieza",
+        "identify": ("always", None),
+        "notice": (">=", 4815),
+        "art32_umas": None,
+        "accumulate": False,
+    },
+    "XIV": {
+        "label": "Comercio exterior: otras mercancías listadas",
+        "identify": ("always", None),
+        "notice": ("always", None),
+        "art32_umas": None,
+        "accumulate": False,
+    },
     "XV": {
         "label": "Uso o goce de inmuebles",
         "identify": (">", 1605),
         "notice": (">=", 3210),
         "art32_umas": 3210,
+        "accumulate": True,
+    },
+    "XVI": {
+        "label": "Activos virtuales, por operación",
+        "identify": ("always", None),
+        "notice": (">=", 210),
+        "art32_umas": None,
         "accumulate": True,
     },
 }
@@ -59,6 +207,8 @@ def _limit(umas: int, day: date) -> Decimal | None:
 def _crosses(amount: Decimal | None, operator: str, umas: int | None, day: date):
     if operator == "always":
         return True, None, uma_on(day)
+    if operator == "condition":
+        return None, None, uma_on(day)
     if amount is None:
         return None, None, uma_on(day)
     limit = _limit(umas, day)
@@ -91,16 +241,27 @@ def _text(value) -> str | None:
     return str(value)
 
 
+def _rule_state(hit, operator: str) -> str:
+    if operator == "always":
+        return "always"
+    if operator == "condition":
+        return "review"
+    return _state(hit)
+
+
 def evaluate_act(activity: str, legal_date: date, base_mxn, vat_mxn, instrument: str) -> list[dict]:
     rule = ACTIVITIES[activity]
     identify_op, identify_umas = rule["identify"]
     notice_op, notice_umas = rule["notice"]
     identified, identify_limit, uma = _crosses(base_mxn, identify_op, identify_umas, legal_date)
     noticed, notice_limit, _uma = _crosses(base_mxn, notice_op, notice_umas, legal_date)
+    notice_state = _rule_state(noticed, notice_op)
+    if base_mxn is None and rule.get("unknown_value_notice"):
+        notice_state = "review"
     findings = [
         _finding(
             "identify",
-            _state(identified),
+            _rule_state(identified, identify_op),
             base_mxn,
             identify_limit,
             uma,
@@ -108,13 +269,17 @@ def evaluate_act(activity: str, legal_date: date, base_mxn, vat_mxn, instrument:
         ),
         _finding(
             "individual_notice",
-            _state(noticed),
+            notice_state,
             base_mxn,
             notice_limit,
             uma,
             notice_umas,
         ),
     ]
+    if rule["art32_umas"] is None:
+        findings.append(_finding("art32", "na", None, None, uma, None))
+        findings.append(_finding("cash", "na", None, None, uma, None))
+        return findings
     art32_amount = None
     if base_mxn is not None and vat_mxn is not None:
         art32_amount = base_mxn + vat_mxn

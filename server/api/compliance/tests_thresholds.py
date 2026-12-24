@@ -257,7 +257,7 @@ class ThresholdApiTests(TestCase):
             format="json",
         )
         self.assertEqual(review.status_code, 201)
-        self.assertEqual(review.json()["reviews"][0]["catalog_version"], "1.0.0-candidate")
+        self.assertEqual(review.json()["reviews"][0]["catalog_version"], "1.1.0-candidate")
 
     def test_a_text_statement_pdf_proposes_the_same_match(self):
         import fitz

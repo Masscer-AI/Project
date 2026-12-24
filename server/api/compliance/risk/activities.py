@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
+from datetime import date
+from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -18,6 +21,35 @@ def _fold(value: str) -> str:
 def _catalog() -> dict[str, Any]:
     path = Path(__file__).resolve().parent / "catalogs" / "vulnerable_activities_2026.json"
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _amount(value) -> Decimal | None:
+    cleaned = re.sub(r"[^0-9.\-]", "", str(value or ""))
+    if not cleaned:
+        return None
+    try:
+        return Decimal(cleaned)
+    except InvalidOperation:
+        return None
+
+
+def _invoice_day(value) -> date | None:
+    text = str(value or "").strip()[:10]
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _invoice_base(payload: dict) -> Decimal | None:
+    subtotal = _amount(payload.get("subtotal"))
+    if subtotal is not None:
+        return subtotal
+    total = _amount(payload.get("total"))
+    taxes = _amount(payload.get("taxes"))
+    if total is not None and taxes is not None:
+        return total - taxes
+    return None
 
 
 def _payload(row: dict[str, Any], *, keyword: str = "") -> dict[str, Any]:
@@ -98,3 +130,29 @@ def resolve_vulnerable_activity(entity) -> dict[str, Any] | None:
     if chosen == "none":
         return None
     return activity_by_fraction(chosen)
+
+
+def invoice_notice_check(activity: dict[str, Any] | None, payload: dict | None) -> dict[str, Any] | None:
+    """Compare one invoice, before taxes, with the notice amount on its own date."""
+    from api.compliance.thresholds.engine import uma_on
+
+    if not activity or activity.get("notice_uma") is None:
+        return None
+    data = payload if isinstance(payload, dict) else {}
+    base = _invoice_base(data)
+    day = _invoice_day(data.get("issued_at"))
+    uma = (uma_on(day) if day else None) or Decimal(str(_catalog()["uma_daily_mxn"]))
+    limit = uma * Decimal(str(activity["notice_uma"]))
+    currency = str(data.get("currency") or "MXN").strip().upper()
+    if base is None or currency not in {"MXN", "PESO MEXICANO", "PESOS"}:
+        state = "pending"
+    elif base >= limit:
+        state = "over"
+    else:
+        state = "under"
+    return {
+        "state": state,
+        "base_mxn": format(base, "f") if base is not None else None,
+        "limit_mxn": format(limit, "f"),
+        "uma": format(uma, "f"),
+    }

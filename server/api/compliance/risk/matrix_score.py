@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from api.compliance.risk.activities import resolve_vulnerable_activity
+from api.compliance.risk.activities import invoice_notice_check, resolve_vulnerable_activity
 from api.compliance.risk.evaluate import (
     _controllers_missing,
     _finding_codes,
@@ -75,19 +75,14 @@ def _docs(expedient) -> list[Any]:
 
 def _cfdi_over_notice(entity, expedient) -> bool:
     match = resolve_vulnerable_activity(entity)
-    if not match or match.get("notice_mxn") is None:
+    if not match or match.get("notice_uma") is None:
         return False
-    limit = float(match["notice_mxn"])
     for doc in _docs(expedient):
         if getattr(doc, "document_kind", "") != "cfdi":
             continue
         payload = _payload_dict(getattr(doc, "extracted_payload", None))
-        raw = payload.get("total")
-        try:
-            total = float(raw)
-        except (TypeError, ValueError):
-            continue
-        if total > limit:
+        check = invoice_notice_check(match, payload)
+        if check and check["state"] == "over":
             return True
     return False
 

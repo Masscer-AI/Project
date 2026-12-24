@@ -1546,11 +1546,18 @@ def _my_expedient_row(entity: PLDEntity) -> dict:
     from api.compliance.clarifications import serialize_request, text_reviews
     from api.compliance.pld_document_slots import document_slots_for_entity
 
+    from api.compliance.risk.activities import invoice_notice_check
+
     exp = entity.current_expedient()
+    activity = _invitee_vulnerable_activity(entity)
     uploaded = {}
     if exp:
         for doc in exp.documents.all():
             uploaded[doc.slot_key] = _document_payload(doc)
+            if doc.document_kind == "cfdi":
+                uploaded[doc.slot_key]["notice_check"] = invoice_notice_check(
+                    activity, doc.extracted_payload
+                )
     slots = []
     for slot in document_slots_for_entity(entity):
         slots.append({**slot, "document": uploaded.get(slot["slot_key"])})
@@ -1601,7 +1608,7 @@ def _my_expedient_row(entity: PLDEntity) -> dict:
         "document_slots": slots,
         "clarification_requests": requests,
         "operations": operations_payload(entity),
-        "vulnerable_activity": _invitee_vulnerable_activity(entity),
+        "vulnerable_activity": activity,
         "vulnerable_activity_guess": _invitee_vulnerable_guess(entity),
         "vulnerable_activity_catalog": _invitee_vulnerable_catalog(),
     }

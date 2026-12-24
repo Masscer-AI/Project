@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from zoneinfo import ZoneInfo
+
 from django.utils import timezone
 
 import fitz
@@ -8,6 +10,15 @@ from api.compliance.invites import entity_display_name
 from api.compliance.opinion_32d import cover_lines
 from api.compliance.pld_document_slots import document_slots_for_entity
 
+MEXICO_TZ = ZoneInfo("America/Mexico_City")
+ROLE_LABELS = {
+    "empresa": "empresa",
+    "titular": "titular",
+    "representante": "representante legal",
+    "beneficiario_controlador": "beneficiario controlador",
+    "socio": "socio",
+    "administrador_unico": "administrador único",
+}
 A4 = (595, 842)
 MARGIN = 52
 BODY_SIZE = 10.5
@@ -133,6 +144,52 @@ def _expedient(entity):
     return entity.current_expedient()
 
 
+def _mexico_time(value) -> str:
+    return timezone.localtime(value, MEXICO_TZ).strftime(
+        "%d/%m/%Y %H:%M (hora del centro de México)"
+    )
+
+
+def _subject_lines(entity, raw: dict) -> list[str]:
+    from api.compliance.screening.subjects import screening_subjects, subject_for_terms
+
+    subjects = screening_subjects(entity, raw)
+    people: dict[str, dict] = {}
+    for row in raw.get("searches") or []:
+        if not isinstance(row, dict):
+            continue
+        subject = subject_for_terms(subjects, [str(term) for term in row.get("terms") or []])
+        if subject and subject["key"] not in people:
+            people[subject["key"]] = subject
+    lines = []
+    for subject in people.values():
+        roles = ", ".join(ROLE_LABELS.get(role, role) for role in subject["roles"])
+        rfc = f", RFC {subject['rfc']}" if subject["rfc"] else ", sin RFC"
+        lines.append(f"- {subject['name']} ({roles}{rfc})")
+    return lines
+
+
+def _ppe_lines(entity) -> list[str]:
+    if not getattr(entity, "ppe_screening_enabled", False):
+        return [
+            "No se consultó la lista de personas políticamente expuestas (PEP) "
+            "para esta contraparte."
+        ]
+    exp = _expedient(entity)
+    if not exp or getattr(exp, "ppe_status", "") != "succeeded":
+        return ["La consulta PEP no ha terminado."]
+    payload = exp.ppe_payload if isinstance(exp.ppe_payload, dict) else {}
+    lines = []
+    for row in payload.get("checks") or []:
+        if isinstance(row, dict):
+            role = ROLE_LABELS.get(row.get("role") or "", row.get("role") or "persona")
+            lines.append(
+                f"- {row.get('name') or 'sin nombre'} ({role}): "
+                f"{int(row.get('hit_count') or 0)} coincidencias PEP"
+            )
+    return lines or ["La consulta PEP no tuvo personas que consultar."]
+
+
 def _screening_lines(entity) -> list[str]:
     exp = _expedient(entity)
     if not exp:
@@ -156,7 +213,11 @@ def _screening_lines(entity) -> list[str]:
         )
     when = getattr(exp, "screened_at", None)
     if when:
-        lines.append(f"Fecha de la consulta: {when.strftime('%d/%m/%Y %H:%M UTC')}.")
+        lines.append(f"Fecha de la consulta: {_mexico_time(when)}.")
+    subjects = _subject_lines(entity, raw)
+    if subjects:
+        lines.append("Personas y empresas consultadas:")
+        lines.extend(subjects)
     searches = raw.get("searches") if isinstance(raw.get("searches"), list) else []
     for row in searches:
         if not isinstance(row, dict):
@@ -227,7 +288,7 @@ def _paragraphs(entity) -> list[str]:
     meta = entity.metadata if isinstance(entity.metadata, dict) else {}
     org_name = entity.organization.name
     subject = entity_display_name(entity)
-    today = timezone.localtime().strftime("%d/%m/%Y")
+    today = timezone.localtime(timezone=MEXICO_TZ).strftime("%d/%m/%Y")
     person = (
         "persona moral"
         if entity.person_type == "persona_moral"
@@ -314,6 +375,8 @@ def _paragraphs(entity) -> list[str]:
 
     blocks.extend(["", "CRUCE DE LISTAS"])
     blocks.extend(_screening_lines(entity))
+    blocks.extend(["", "CONSULTA PEP"])
+    blocks.extend(_ppe_lines(entity))
     blocks.extend(["", "MATRIZ DE RIESGO PLD"])
     blocks.extend(_matrix_lines(entity))
 
@@ -388,7 +451,7 @@ def build_clarification_report_pdf(entity, exp) -> bytes | None:
             "REPORTE DE ACLARACIONES",
             "",
             f"Contraparte: {entity_display_name(entity)}",
-            f"Emitido: {timezone.localtime().strftime('%d/%m/%Y')}",
+            f"Emitido: {timezone.localtime(timezone=MEXICO_TZ).strftime('%d/%m/%Y')}",
             "",
             *lines,
         ]
@@ -406,7 +469,7 @@ def build_review_report_pdf(entity, exp) -> bytes | None:
             "REVISIONES DEL CRUCE DE LISTAS",
             "",
             f"Contraparte: {entity_display_name(entity)}",
-            f"Emitido: {timezone.localtime().strftime('%d/%m/%Y')}",
+            f"Emitido: {timezone.localtime(timezone=MEXICO_TZ).strftime('%d/%m/%Y')}",
             "",
             *lines,
         ]

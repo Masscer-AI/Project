@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from html import escape
+from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 
@@ -121,9 +122,9 @@ def review_report_lines(exp) -> list[str]:
     lines = []
     for entry in (exp.screening_reviews or []) if exp else []:
         reviewer = entry.get("reviewer") or {}
-        at = timezone.localtime(datetime.fromisoformat(entry["at"])).strftime(
-            "%d/%m/%Y %H:%M"
-        )
+        at = timezone.localtime(
+            datetime.fromisoformat(entry["at"]), ZoneInfo("America/Mexico_City")
+        ).strftime("%d/%m/%Y %H:%M (hora del centro de México)")
         who = reviewer.get("name") or ""
         if reviewer.get("email"):
             who = f"{who} <{reviewer['email']}>"
