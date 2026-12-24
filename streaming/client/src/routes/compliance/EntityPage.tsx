@@ -30,8 +30,7 @@ import {
 } from "@tabler/icons-react";
 import { AppPage } from "../../components/AppPage/AppPage";
 import { watchlistLabel } from "../pld/expediente/watchlistLabels";
-import { PldOperationsCard } from "./PldOperationsCard";
-import { PldThresholdsCard } from "./PldThresholdsCard";
+import { PldOperationsSection } from "./PldOperationsSection";
 import {
   approvePldScreening,
   deletePldEntity,
@@ -1084,12 +1083,7 @@ export default function ComplianceEntityPage() {
             </Grid>
           ) : null}
 
-          {entity.relationship ? (
-            <>
-              <PldOperationsCard entityId={entityId} mode="org" />
-              <PldThresholdsCard entityId={entityId} />
-            </>
-          ) : null}
+          {entity.relationship ? <PldOperationsSection entityId={entityId} /> : null}
         </Stack>
       </Box>
 

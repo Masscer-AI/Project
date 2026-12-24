@@ -512,3 +512,52 @@ class CfdiImportTests(TestCase):
         self.entity.refresh_from_db()
         self.assertEqual(self.entity.metadata["rfc"], CLIENT_RFC)
         self.assertFalse(self.entity.operations_requested is False)
+
+    def test_threshold_vouchers_show_direction_and_reviewed_act(self):
+        self.entity.metadata = {**self.entity.metadata, "vulnerable_activity_fraction": "VIII"}
+        self.entity.save()
+        self._import_zip(
+            _zip_of(
+                (
+                    "issued.xml",
+                    cfdi_xml(
+                        uuid=INVOICE_UUID,
+                        voucher_type="I",
+                        issuer=ORG_RFC,
+                        receiver=CLIENT_RFC,
+                        total="116000.00",
+                        subtotal="100000.00",
+                    ),
+                ),
+                (
+                    "received.xml",
+                    cfdi_xml(
+                        uuid=OTHER_UUID,
+                        voucher_type="I",
+                        issuer=CLIENT_RFC,
+                        receiver=ORG_RFC,
+                        total="58000.00",
+                        subtotal="50000.00",
+                    ),
+                ),
+            )
+        )
+        url = f"/v1/compliance/entities/{self.entity.id}/thresholds/"
+        auth = self._auth(self.owner_token)
+        data = self.client.get(url, HTTP_AUTHORIZATION=auth).json()
+        self.assertEqual(data["suggested_activity"], "VIII")
+        directions = {item["uuid"]: item["direction"] for item in data["vouchers"]}
+        self.assertEqual(directions, {INVOICE_UUID: "issued", OTHER_UUID: "received"})
+        issued = next(item for item in data["vouchers"] if item["uuid"] == INVOICE_UUID)
+        self.assertIsNone(issued["act_id"])
+        created = self.client.post(
+            f"/v1/compliance/entities/{self.entity.id}/acts/",
+            {"activity": "VIII", "legal_date": "", "voucher_id": issued["id"]},
+            format="json",
+            HTTP_AUTHORIZATION=auth,
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        act = created.json()["acts"][0]
+        self.assertEqual(act["legal_date"], "2026-01-15")
+        reviewed = next(item for item in created.json()["vouchers"] if item["uuid"] == INVOICE_UUID)
+        self.assertEqual(reviewed["act_id"], act["id"])

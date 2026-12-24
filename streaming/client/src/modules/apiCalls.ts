@@ -3082,6 +3082,23 @@ export type TPldThresholds = {
     catalog_version: string;
     reviewer: string;
   }[];
+  vouchers: TPldVoucher[];
+  suggested_activity: string | null;
+};
+
+export type TPldVoucher = {
+  id: string;
+  uuid: string;
+  voucher_type: string;
+  direction: "issued" | "received";
+  total: string | null;
+  concept_base: string | null;
+  transferred_tax: string | null;
+  forma_pago: string;
+  metodo_pago: string;
+  currency: string;
+  issued_at: string | null;
+  act_id: string | null;
 };
 
 export const getPldThresholds = async (entityId: string) => {
@@ -3098,7 +3115,8 @@ export const createPldAct = async (
     legal_date: string;
     base_mxn?: string;
     vat_mxn?: string;
-    instrument: string;
+    instrument?: string;
+    voucher_id?: string;
   }
 ) => {
   return makeAuthenticatedRequest<TPldThresholds>(

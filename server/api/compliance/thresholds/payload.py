@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from django.utils import timezone
 
+from api.compliance.cfdi.import_batch import organization_rfc
 from api.compliance.models import (
     PLDAct,
     PLDBankMovement,
@@ -15,6 +16,7 @@ from api.compliance.models import (
     PLDTransactionalProfile,
 )
 from api.compliance.thresholds.engine import (
+    ACTIVITIES,
     CATALOG_CUTOFF,
     CATALOG_STATUS,
     CATALOG_VERSION,
@@ -31,6 +33,14 @@ def _text(value) -> str | None:
     if value is None:
         return None
     return format(value, "f")
+
+
+def _suggested_activity(entity) -> str | None:
+    from api.compliance.risk.activities import resolve_vulnerable_activity
+
+    match = resolve_vulnerable_activity(entity)
+    code = str((match or {}).get("fraction") or "").replace(" Bis", "-Bis")
+    return code if code in ACTIVITIES else None
 
 
 def threshold_payload(entity) -> dict:
@@ -141,21 +151,26 @@ def threshold_payload(entity) -> dict:
             "reviewer"
         )[:50]
     ]
+    org_rfc = organization_rfc(entity.organization)
+    act_by_voucher = {str(act.voucher_id): str(act.id) for act in acts if act.voucher_id}
     vouchers = [
         {
             "id": str(voucher.id),
             "uuid": voucher.uuid,
             "voucher_type": voucher.voucher_type,
+            "direction": "issued" if org_rfc and voucher.issuer_rfc == org_rfc else "received",
             "total": _text(voucher.total),
             "concept_base": _text(voucher.concept_base),
             "transferred_tax": _text(voucher.transferred_tax),
             "forma_pago": voucher.forma_pago,
+            "metodo_pago": voucher.metodo_pago,
             "currency": voucher.currency,
             "issued_at": voucher.issued_at.isoformat() if voucher.issued_at else None,
+            "act_id": act_by_voucher.get(str(voucher.id)),
         }
         for voucher in PLDCfdiVoucher.objects.filter(entity=entity, voucher_type="I").order_by(
             "-issued_at"
-        )[:30]
+        )[:100]
     ]
     return {
         "catalog": {
@@ -165,6 +180,7 @@ def threshold_payload(entity) -> dict:
             "uma": _text(uma_on(today)),
         },
         "activities": catalog_table(today),
+        "suggested_activity": _suggested_activity(entity),
         "profile": deviation,
         "beneficial_owner": beneficial_owner_check(entity.person_type, entity.metadata),
         "acts": act_payloads,
