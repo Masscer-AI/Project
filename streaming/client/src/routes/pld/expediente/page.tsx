@@ -225,11 +225,15 @@ export default function MyPldExpedientePage() {
   }, [t]);
 
 
+  const ownFile = rows.length > 0 && rows.every((row) => row.relationship == null);
+
   return (
-    <AppPage title={t("compliance-my-expediente-title")}>
+    <AppPage title={t(ownFile ? "compliance-own-file-title" : "compliance-my-expediente-title")}>
         <Box px="md" w="100%" maw="72rem" mx="auto">
           <Text ta="center" c="dimmed" mb="lg" size="sm" mt="md">
-            {t("compliance-my-expediente-description")}
+            {loading
+              ? null
+              : t(ownFile ? "compliance-own-file-description" : "compliance-my-expediente-description")}
           </Text>
           {loading ? (
             <Stack align="center" py="xl">

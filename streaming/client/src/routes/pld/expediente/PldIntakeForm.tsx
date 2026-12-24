@@ -994,9 +994,11 @@ export function PldIntakeForm({
       <Group justify="space-between" align="flex-start" wrap="nowrap">
         <Stack gap={2}>
           <Text size="xs" c="dimmed">
-            {t("compliance-expediente-requested-by", {
-              name: row.organization_name,
-            })}
+            {row.relationship == null
+              ? t("compliance-own-file-label")
+              : t("compliance-expediente-requested-by", {
+                  name: row.organization_name,
+                })}
           </Text>
           <Title order={3}>{row.name}</Title>
           <Text size="sm" c="dimmed">

@@ -506,12 +506,20 @@ export function PldIdentificationDossier({
           </Text>
           {signRejected ? (
             <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={16} />}>
-              {t("compliance-sign-rejected")}
+              {t(
+                row.relationship == null
+                  ? "compliance-own-file-sign-rejected"
+                  : "compliance-sign-rejected"
+              )}
             </Alert>
           ) : null}
           {reviewPending && !signedDone ? (
             <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={16} />}>
-              {t("compliance-sign-review")}
+              {t(
+                row.relationship == null
+                  ? "compliance-own-file-sign-review"
+                  : "compliance-sign-review"
+              )}
             </Alert>
           ) : null}
           {!reviewPending && !signedDone && !row.expedient?.signing?.email && !packetWriting ? (
@@ -638,9 +646,11 @@ export function PldIdentificationDossier({
         <Group justify="space-between" align="flex-start" wrap="nowrap">
           <Stack gap={6}>
             <Text size="sm" c="dimmed">
-              {t("compliance-expediente-requested-by", {
-                name: row.organization_name,
-              })}
+              {row.relationship == null
+                ? t("compliance-own-file-label")
+                : t("compliance-expediente-requested-by", {
+                    name: row.organization_name,
+                  })}
             </Text>
             <Title order={2}>{row.name}</Title>
             {status ? (

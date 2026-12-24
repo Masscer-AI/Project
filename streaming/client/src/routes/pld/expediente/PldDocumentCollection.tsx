@@ -280,7 +280,11 @@ export function PldDocumentCollection({
   const body = (
           <Stack gap="sm">
       <Text size="sm" c="dimmed">
-        {t("compliance-doc-description")}
+        {t(
+          row.relationship == null
+            ? "compliance-own-file-doc-description"
+            : "compliance-doc-description"
+        )}
       </Text>
       {requiredPending && !requiredFailed && (
         <Alert

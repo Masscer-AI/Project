@@ -17,8 +17,12 @@ INVITE_TTL_DAYS = 7
 
 def entity_display_name(entity: PLDEntity) -> str:
     meta = entity.metadata if isinstance(entity.metadata, dict) else {}
-    name = meta.get("legal_name") or meta.get("name") or ""
-    return str(name).strip() or str(entity.id)
+    name = str(meta.get("legal_name") or meta.get("name") or "").strip()
+    if name:
+        return name
+    if entity.relationship is None:
+        return entity.organization.name
+    return entity.email or str(entity.id)
 
 
 def latest_invite_payload(entity: PLDEntity) -> dict | None:
