@@ -1466,8 +1466,7 @@ class PLDDocumentExtractionTests(TestCase):
             row["name"]: row.get("reason")
             for row in self.entity.metadata.get("controllers", [])
         }
-        self.assertEqual(reasons["Ana Lopez"], "Owns 55% of the shares")
-        self.assertEqual(reasons["Luis Perez"], "Can veto changes to the bylaws")
+        self.assertEqual(reasons, {"Ana Lopez": "Owns 55% of the shares"})
         create_loop.assert_called_once()
         kwargs = create_loop.call_args.kwargs
         self.assertEqual(kwargs["model"], "gpt-6-luna")

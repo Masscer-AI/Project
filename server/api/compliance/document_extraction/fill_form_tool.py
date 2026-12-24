@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -59,7 +60,7 @@ def _field_in_scope(name: str, scope: str | None) -> bool:
     if not scope:
         return True
     if scope == "entity":
-        return name in _ENTITY_FIELDS or name.startswith("controllers.")
+        return name in _ENTITY_FIELDS
     if scope == "address":
         return name.startswith(_ADDRESS_PREFIX)
     if scope == "representative":
@@ -266,6 +267,38 @@ def _text(value) -> str | None:
     return None
 
 
+def _name_key(value) -> str:
+    text = unicodedata.normalize("NFD", str(value or "").casefold())
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
+    return " ".join(sorted(re.sub(r"[^\w]+", " ", text).split()))
+
+
+def _apply_acta_controllers(entity, rows: list, scope: str | None) -> None:
+    entity.refresh_from_db()
+    current = (entity.metadata or {}).get("controllers") or []
+    names = [
+        _name_key(row.get("name")) if isinstance(row, dict) else "" for row in current
+    ]
+    typed = any(names)
+    next_free = 0
+    for row in rows:
+        if not isinstance(row, dict) or not _text(row.get("name")):
+            continue
+        key = _name_key(row["name"])
+        if key in names:
+            index = names.index(key)
+        elif typed:
+            continue
+        else:
+            index = next_free
+            next_free += 1
+        for leaf in ("name", "rfc", "ownership_percentage", "reason"):
+            raw = _text(row.get(leaf))
+            name = f"controllers.{index}.{leaf}"
+            if raw and _blank(_get_path(entity.metadata, name)):
+                fill_form_variable_impl(entity, name, raw, scope=scope)
+
+
 def _representative_id_pairs(payload: dict) -> list[tuple[str, str | None]]:
     from api.compliance.document_extraction.schemas import canonical_id_type
 
@@ -317,15 +350,7 @@ def apply_extraction_to_form(entity, kind: str, payload: dict) -> None:
         if isinstance(raw, str) and raw.strip():
             fill_form_variable_impl(entity, name, raw, scope=scope)
     if kind == "acta_constitutiva":
-        for index, row in enumerate(payload.get("controllers") or []):
-            if not isinstance(row, dict):
-                continue
-            for leaf in ("name", "rfc", "ownership_percentage", "reason"):
-                raw = row.get(leaf)
-                if isinstance(raw, str) and raw.strip():
-                    fill_form_variable_impl(
-                        entity, f"controllers.{index}.{leaf}", raw, scope=scope
-                    )
+        _apply_acta_controllers(entity, payload.get("controllers") or [], None)
 
 
 def form_fill_prompt(entity, *, scope: str | None = None) -> str:
