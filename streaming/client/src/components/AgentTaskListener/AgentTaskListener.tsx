@@ -4,16 +4,18 @@ import { getAgentTaskStatus } from "../../modules/apiCalls";
 import { useTranslation } from "react-i18next";
 import { showOrganizationBillingBlockedToast } from "../../utils/organizationBillingToast";
 import { useLocalizedToolName } from "../../utils/localizedToolName";
-import { playNotificationSound } from "../../utils/notificationSound";
+import { announceAgent, loadAgentPhrases } from "../../utils/agentVoice";
 
 const TOOL_STATUS_MIN_MS = 1500;
 const AGENT_TASK_POLL_INTERVAL_MS = 3000;
 const AGENT_TASK_POLL_FIRST_MS = 2500;
 const AGENT_TASK_POLL_INACTIVE_GRACE_MS = 12000;
+const START_PHRASE_DELAY_MS = 3000;
 
 type AgentEvent = {
   type: string;
   conversation_id: string;
+  agent_slug?: string;
   tool_name?: string;
   error?: string;
   [key: string]: unknown;
@@ -72,6 +74,8 @@ export const AgentTaskListener = () => {
 
   const toolHoldRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingStatusRef = useRef<string | null>(null);
+  const workingAgentRef = useRef<string | null>(null);
+  const startPhraseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     console.debug("[agent-task] listener attached", {
@@ -129,6 +133,18 @@ export const AgentTaskListener = () => {
           setAgentTaskStatus(status);
         }
       }
+    };
+
+    const agentStarted = (agentSlug?: string) => {
+      if (!agentSlug) return;
+      const firstAgent = workingAgentRef.current === null;
+      workingAgentRef.current = agentSlug;
+      loadAgentPhrases(agentSlug);
+      if (!firstAgent) return;
+      startPhraseRef.current = setTimeout(
+        () => void announceAgent(agentSlug, "start"),
+        START_PHRASE_DELAY_MS
+      );
     };
 
     const handleAgentEvent = (raw: RedisNotification<AgentEvent>) => {
@@ -192,6 +208,9 @@ export const AgentTaskListener = () => {
           }
           break;
         case "loop_start":
+          agentStarted(agentEvent.agent_slug);
+          applyStatus(t("agent-processing"), false);
+          break;
         case "iteration_start":
           applyStatus(t("agent-processing"), false);
           break;
@@ -226,7 +245,10 @@ export const AgentTaskListener = () => {
             error: agentEvent.error,
           });
           clearToolHold();
-          playNotificationSound("error");
+          void announceAgent(
+            agentEvent.agent_slug ?? workingAgentRef.current,
+            "fail"
+          );
           setAgentTaskStatus(null);
           clearAgentTaskEvents();
           break;
@@ -341,7 +363,7 @@ export const AgentTaskListener = () => {
           error: finishedEvent.error,
         });
         clearToolHold();
-        playNotificationSound("error");
+        void announceAgent(workingAgentRef.current, "fail");
         if (finishedEvent.error === "organization_billing_blocked") {
           showOrganizationBillingBlockedToast(
             typeof finishedEvent.billing_reason === "string"
@@ -359,7 +381,10 @@ export const AgentTaskListener = () => {
 
       console.debug("[agent-task] finish success → clear stop");
       clearToolHold();
-      playNotificationSound("success");
+      void announceAgent(
+        finishedEvent.versions?.at(-1)?.agent_slug ?? workingAgentRef.current,
+        "finish"
+      );
       setAgentTaskStatus(null);
       clearAgentTaskEvents();
       if (viewingThisConversation) {
@@ -389,6 +414,14 @@ export const AgentTaskListener = () => {
   ]);
 
   const isAgentTaskRunning = Boolean(agentTaskStatus && agentTaskConversationId);
+
+  useEffect(() => {
+    return () => {
+      if (startPhraseRef.current) clearTimeout(startPhraseRef.current);
+      startPhraseRef.current = null;
+      workingAgentRef.current = null;
+    };
+  }, [isAgentTaskRunning, agentTaskConversationId]);
 
   useEffect(() => {
     if (!isAgentTaskRunning || !agentTaskConversationId) return;

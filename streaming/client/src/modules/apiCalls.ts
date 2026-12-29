@@ -521,6 +521,44 @@ export const regenerateAgentDescription = async (
   );
 };
 
+export type TAgentPhrase = {
+  id: number;
+  moment: "start" | "finish" | "fail";
+  language: "es" | "en";
+  text: string;
+  is_custom: boolean;
+  audio_url: string | null;
+};
+
+export type TAgentPhrases = {
+  has_voice: boolean;
+  generating: boolean;
+  phrases: TAgentPhrase[];
+};
+
+export const getAgentPhrases = (agentSlug: string) =>
+  makeAuthenticatedRequest<TAgentPhrases>(
+    "GET",
+    `/v1/ai_layers/agents/${agentSlug}/phrases/`
+  ) as Promise<TAgentPhrases>;
+
+export const regenerateAgentPhrases = (agentSlug: string) =>
+  makeAuthenticatedRequest<TAgentPhrases>(
+    "POST",
+    `/v1/ai_layers/agents/${agentSlug}/phrases/`
+  ) as Promise<TAgentPhrases>;
+
+export const editAgentPhrase = (
+  agentSlug: string,
+  phraseId: number,
+  text: string
+) =>
+  makeAuthenticatedRequest<TAgentPhrase>(
+    "PUT",
+    `/v1/ai_layers/agents/${agentSlug}/phrases/${phraseId}/`,
+    { text }
+  ) as Promise<TAgentPhrase>;
+
 type TCreateLlmPayload = {
   provider: string;
   slug: string;

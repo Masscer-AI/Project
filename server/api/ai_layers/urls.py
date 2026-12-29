@@ -22,6 +22,7 @@ from .live_views import (
     live_usage,
     live_voice_options,
 )
+from .phrase_views import AgentPhraseView, AgentPhrasesView
 from .mcp_views import (
     mcp_list_agents,
     mcp_run_agent,
@@ -44,6 +45,16 @@ urlpatterns = [
         "agents/<slug:slug>/regenerate-description/",
         regenerate_agent_description_view,
         name="agents_regenerate_description",
+    ),
+    path(
+        "agents/<slug:slug>/phrases/",
+        AgentPhrasesView.as_view(),
+        name="agent_phrases",
+    ),
+    path(
+        "agents/<slug:slug>/phrases/<int:phrase_id>/",
+        AgentPhraseView.as_view(),
+        name="agent_phrase",
     ),
     path("models/", LanguageModelView.as_view(), name="models_list"),
     path("models/<str:slug>/", LanguageModelView.as_view(), name="models_single"),

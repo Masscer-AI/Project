@@ -21,6 +21,7 @@ from api.ai_layers.agent_task_helpers import (
     parse_regenerate_message_id as _parse_regenerate_message_id,
     validate_conversation_access as _validate_conversation_access,
 )
+from api.ai_layers.agent_phrases import queue_outdated_phrases
 from api.ai_layers.agent_task_dispatch import dispatch_conversation_agent_task
 from api.authenticate.decorators.feature_flag_required import feature_flag_required
 from api.authenticate.models import Organization
@@ -291,6 +292,7 @@ class AgentView(View):
                 agent.allowed_roles.clear()
 
             _invalidate_agent_cache_for_user_and_org(request.user, agent.organization)
+            queue_outdated_phrases(agent, request.user)
 
             return JsonResponse(AgentSerializer(agent, context={"request": request}).data, status=200)
         return JsonResponse(serializer.errors, status=400)
@@ -303,6 +305,7 @@ class AgentView(View):
             serializer.save(user=request.user)
             if not serializer.instance.description.strip():
                 _refresh_agent_description(serializer.instance, request.user)
+            queue_outdated_phrases(serializer.instance, request.user)
 
             _invalidate_agent_cache_for_user_and_org(
                 request.user,

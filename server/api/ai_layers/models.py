@@ -365,6 +365,40 @@ class Agent(models.Model):
 
         async_generate_agent_profile_picture.delay(self.id)
 
+class AgentPhrase(models.Model):
+    class Moment(models.TextChoices):
+        START = "start", "Start"
+        FINISH = "finish", "Finish"
+        FAIL = "fail", "Fail"
+
+    class Language(models.TextChoices):
+        SPANISH = "es", "Spanish"
+        ENGLISH = "en", "English"
+
+    agent = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name="phrases")
+    moment = models.CharField(max_length=16, choices=Moment.choices)
+    language = models.CharField(max_length=8, choices=Language.choices)
+    text = models.CharField(max_length=160)
+    is_custom = models.BooleanField(default=False)
+    prompt_fingerprint = models.CharField(max_length=64, blank=True, default="")
+    voice = models.ForeignKey(
+        "voices.Voice",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    audio = models.FileField(upload_to="agent_phrases/", blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return self.text
+
+
 class AgentSession(models.Model):
     """
     Records one agent loop execution for audit, debugging, and reproducibility.

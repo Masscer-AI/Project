@@ -78,9 +78,10 @@ function parseSettingsTab(raw: string | null): SettingsTab {
 }
 
 export default function SettingsPage() {
-  const { user, setUser } = useStore((s) => ({
+  const { user, setUser, startup } = useStore((s) => ({
     user: s.user,
     setUser: s.setUser,
+    startup: s.startup,
   }));
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -92,6 +93,10 @@ export default function SettingsPage() {
       getUser().then((data: any) => setUser(data));
     }
   }, []);
+
+  useEffect(() => {
+    startup();
+  }, [startup]);
 
   const setActiveTab = (value: string | null) => {
     if (!value) return;
@@ -559,6 +564,34 @@ const NotificationSoundsSection = () => {
           }}
           data={toneOptions}
         />
+
+        <Switch
+          label={t("agent-voice-enabled")}
+          description={t("agent-voice-enabled-description")}
+          checked={settings.agent_voice}
+          disabled={!settings.activated}
+          onChange={(e) =>
+            updateNotificationSettings({ agent_voice: e.currentTarget.checked })
+          }
+        />
+
+        <div>
+          <Text size="sm" fw={500} mb={4}>
+            {t("agent-voice-volume")}
+          </Text>
+          <Slider
+            key={settings.agent_voice_volume}
+            defaultValue={settings.agent_voice_volume}
+            min={0}
+            max={1}
+            step={0.01}
+            disabled={!settings.activated || !settings.agent_voice}
+            onChangeEnd={(agent_voice_volume) =>
+              updateNotificationSettings({ agent_voice_volume })
+            }
+            label={(v) => `${Math.round(v * 100)}%`}
+          />
+        </div>
 
         <Group gap="sm">
           <Button

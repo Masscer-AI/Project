@@ -92,6 +92,15 @@ def refresh_agent_description_task(agent_id: int, billing_user_id: int):
 
 
 @shared_task
+def refresh_agent_phrases_task(
+    agent_id: int, billing_user_id: int, rewrite: bool = False
+):
+    from api.ai_layers.agent_phrases import refresh_agent_phrases
+
+    return refresh_agent_phrases(agent_id, billing_user_id, rewrite=rewrite)
+
+
+@shared_task
 def async_generate_agent_profile_picture(agent_id: int):
     profile_picture_url = generate_agent_profile_picture(agent_id)
     return profile_picture_url

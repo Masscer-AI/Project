@@ -22,7 +22,7 @@ def _preview_sample_text(voice: Voice) -> str:
     return DEFAULT_VOICE_PREVIEW_TEXT
 
 
-def _absolute_media_url(relative_url: str) -> str:
+def absolute_media_url(relative_url: str) -> str:
     if relative_url.startswith(("http://", "https://")):
         return relative_url
     api_base = (getattr(settings, "API_BASE_URL", None) or "").strip().rstrip("/")
@@ -56,4 +56,4 @@ def get_or_create_voice_preview_url(*, voice: Voice) -> str:
         with open(full_path, "wb") as handle:
             handle.write(audio_bytes)
 
-    return _absolute_media_url(public_relative)
+    return absolute_media_url(public_relative)

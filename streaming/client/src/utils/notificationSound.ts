@@ -13,6 +13,8 @@ export type TNotificationSettings = {
   volume: number;
   success_tone_ref: NotificationToneRef;
   failure_tone_ref: NotificationToneRef;
+  agent_voice: boolean;
+  agent_voice_volume: number;
 };
 
 export const DEFAULT_NOTIFICATION_SETTINGS: TNotificationSettings = {
@@ -20,6 +22,8 @@ export const DEFAULT_NOTIFICATION_SETTINGS: TNotificationSettings = {
   volume: 0.12,
   success_tone_ref: "chime_success_ascending",
   failure_tone_ref: "chime_error_descending",
+  agent_voice: true,
+  agent_voice_volume: 0.8,
 };
 
 let activeSettings: TNotificationSettings = { ...DEFAULT_NOTIFICATION_SETTINGS };
@@ -45,6 +49,11 @@ function mergeNotificationSettings(
     failure_tone_ref: isNotificationToneRef(merged.failure_tone_ref)
       ? merged.failure_tone_ref
       : DEFAULT_NOTIFICATION_SETTINGS.failure_tone_ref,
+    agent_voice: Boolean(merged.agent_voice),
+    agent_voice_volume: Math.min(
+      1,
+      Math.max(0, Number(merged.agent_voice_volume) || 0)
+    ),
   };
 }
 

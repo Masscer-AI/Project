@@ -22,6 +22,7 @@ Documentation written for AI assistants (Claude Code, Cursor, etc.) working on t
 | `pld.md` | PLD rules: who goes first, run history, and what gets frozen when a run finishes |
 | `watermark.md` | Watermark rules: per file type settings, defaults, metadata, clean originals, and what is never marked |
 | `live_voice.md` | Live voice from the sidebar: who can use it, how tasks go to agents in parallel, limits, billing, and setup |
+| `agent_phrases.md` | Phrases agents say out loud: when they play, when they are written and recorded again, and who can edit them |
 | `email_replies.md` | Replies to agent emails: who may reply, the conversation each reply opens, the emailed answer, and Resend setup |
 
 ## How to maintain

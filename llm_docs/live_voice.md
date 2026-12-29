@@ -18,6 +18,7 @@ A person talks out loud with Masscer from any page. A fast voice model (OpenAI L
 - **Limits:** a call ends after 2 minutes with no speech and no running task, and after 60 minutes in any case. One call per person: starting a second one ends the first.
 - **Billing:** Masscer's OpenAI key pays. When a call ends, the streaming server reports its length and the delegate model's tokens to Django, which charges the person's organization (`live_voice` and `llm_interaction` consumption). Time with video on costs more (`LIVE_VIDEO_EXTRA_USD_PER_MINUTE`); OpenAI does not report it, so the browser tells the streaming server when video starts and stops. A blocked subscription or empty wallet refuses the call before it starts. Agent tasks are billed as usual.
 - **Setup:** the streaming server needs `OPENAI_API_KEY`, and both servers need the same `INTERNAL_MCP_INTROSPECT_TOKEN`. Without them the call is refused as unavailable, so that no unbilled call can run.
+- **Agent phrases:** agents don't say their recorded phrases (`agent_phrases.md`) during a call. The tones play instead, so two voices never talk at once.
 - **Browser:** the call lives in `Layout` (`components/LiveVoice`), so it survives moving between pages. The sidebar button only toggles it through `modules/liveVoiceStore.ts`.
 
 ## Testing

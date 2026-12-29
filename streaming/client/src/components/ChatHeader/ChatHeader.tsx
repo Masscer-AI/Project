@@ -32,6 +32,7 @@ import { useLocalizedToolName } from "../../utils/localizedToolName";
 import { AgentIcon, AGENT_ICON_NAMES, DEFAULT_AGENT_ICON } from "../AgentIcon/AgentIcon";
 import { agentsInChatSelectionOrder } from "../../modules/agentSelection";
 import { AppHeader } from "../AppHeader/AppHeader";
+import { AgentPhrasesField } from "../AgentPhrases/AgentPhrases";
 import { ToolsSelectorModal } from "../ToolsSelectorModal/ToolsSelectorModal";
 import {
   IconSparkles,
@@ -626,10 +627,13 @@ const AgentConfigForm = ({ agent, onSave, onDelete }: TAgentConfigProps) => {
     }
   };
 
-  const voiceOptions = voices.map((v) => ({
-    value: v.id,
-    label: `${v.name} (${v.provider})`,
-  }));
+  const voiceOptions = [
+    { value: "", label: t("agent-voice-none") },
+    ...voices.map((v) => ({
+      value: v.id,
+      label: `${v.name} (${v.provider})`,
+    })),
+  ];
 
   const modelOptions = models.map((m) => ({
     value: m.slug,
@@ -790,7 +794,7 @@ const AgentConfigForm = ({ agent, onSave, onDelete }: TAgentConfigProps) => {
               default_voice_id: val || null,
             }));
           }}
-          disabled={voiceOptions.length === 0}
+          disabled={voices.length === 0}
           style={{ flex: 1 }}
         />
         <Tooltip
@@ -804,7 +808,7 @@ const AgentConfigForm = ({ agent, onSave, onDelete }: TAgentConfigProps) => {
             variant="light"
             size="lg"
             loading={voicePreviewLoading}
-            disabled={!formState.default_voice_id || voiceOptions.length === 0}
+            disabled={!formState.default_voice_id || voices.length === 0}
             onClick={handlePlayVoicePreview}
             aria-label={
               voicePreviewPlaying
@@ -820,6 +824,13 @@ const AgentConfigForm = ({ agent, onSave, onDelete }: TAgentConfigProps) => {
           </ActionIcon>
         </Tooltip>
       </Group>
+
+      <AgentPhrasesField
+        agent={agent}
+        voiceChanged={
+          (formState.default_voice_id ?? null) !== (agent.default_voice_id ?? null)
+        }
+      />
 
       <div>
         <Text size="sm" fw={500} mb={4}>

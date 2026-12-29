@@ -122,6 +122,16 @@ class NotificationSettings(BaseModel):
         default="chime_error_descending",
         description="Tone played on error events.",
     )
+    agent_voice: bool = Field(
+        default=True,
+        description="Agents with a voice say a phrase instead of playing a tone.",
+    )
+    agent_voice_volume: float = Field(
+        default=0.8,
+        ge=0.0,
+        le=1.0,
+        description="Linear gain for agent phrases, 0 (mute) to 1 (full).",
+    )
 
 def default_notification_settings_dict() -> dict[str, Any]:
     return NotificationSettings().model_dump()

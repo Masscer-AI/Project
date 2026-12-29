@@ -1,11 +1,13 @@
 import logging
 
+from django.db import transaction
 from django.db.models.signals import post_save, post_delete, pre_delete
 from django.dispatch import receiver
 from django.contrib.auth.models import User
 from .models import (
     Agent,
     AgentKind,
+    AgentPhrase,
     DEFAULT_LANGUAGE_MODEL_LIST_SLUG,
     LanguageModel,
     LanguageModelList,
@@ -100,6 +102,12 @@ def agent_created(sender, instance, created, **kwargs):
             instance.id,
             collection.id,
         )
+
+
+@receiver(post_delete, sender=AgentPhrase)
+def delete_phrase_audio(sender, instance, **kwargs):
+    if instance.audio:
+        transaction.on_commit(lambda: instance.audio.delete(save=False))
 
 
 @receiver(post_save, sender=RoleAgentAssignment)
