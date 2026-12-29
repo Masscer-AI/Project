@@ -117,9 +117,9 @@ class LiveVoiceTests(TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["user_id"], self.owner.id)
-        self.assertEqual(body["live_model"], "gpt-live-1")
+        self.assertEqual(body["live_model"], "gpt-live-1.2")
         self.assertEqual(body["voice"], "marin")
-        self.assertFalse(body["video"])
+        self.assertTrue(body["video"])
         self.assertIn(
             {
                 "slug": self.agent.slug,
@@ -145,12 +145,12 @@ class LiveVoiceTests(TestCase):
 
     @patch(SUBSCRIPTION, return_value=(True, ""))
     def test_session_uses_the_persons_live_model_and_voice(self, _subscription):
-        response = self._preferences(live_model="gpt-live-1.2", live_voice="vesper")
+        response = self._preferences(live_model="gpt-live-1", live_voice="vesper")
         self.assertEqual(response.status_code, 200)
         body = self._session(self.owner).json()
-        self.assertEqual(body["live_model"], "gpt-live-1.2")
+        self.assertEqual(body["live_model"], "gpt-live-1")
         self.assertEqual(body["voice"], "vesper")
-        self.assertTrue(body["video"])
+        self.assertFalse(body["video"])
 
     def test_unknown_live_voice_is_rejected(self):
         self.assertEqual(self._preferences(live_voice="not-a-voice").status_code, 400)
