@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 import time
 from array import array
 from collections import deque
@@ -29,8 +30,6 @@ ANSWER_START_SECONDS = 10
 PERSON_QUIET_SECONDS = 1.0
 ANSWER_PAUSE_SECONDS = 0.6
 GOODBYE_SECONDS = 1.5
-SAVE_QUIET_SECONDS = 5.0
-SAVE_ROWS = 40
 LINE_GAP_SECONDS = 3.0
 LINE_CHARS = 8000
 LOUD = 100
@@ -39,7 +38,11 @@ SPEAKERS = {
     "session.output_transcript.delta": "agent",
 }
 OTHER = {"person": "agent", "agent": "person"}
-ROLES = {"person": "user", "agent": "assistant"}
+GOODBYE = re.compile(
+    r"(?:^|[\s,.;!¡])(adi[oó]s|chao|chau|hasta (luego|pronto|ma[nñ]ana)|nos vemos|eso es todo|"
+    r"good ?bye|bye( ?bye)?|see you( later)?|that'?s all|i'?m done)[\s,.!]*$",
+    re.IGNORECASE,
+)
 DONE_RESPONSES = {
     "response.completed",
     "response.failed",
@@ -63,7 +66,8 @@ class LiveSession:
         clock=time.monotonic,
     ):
         self.context = context
-        self.conversation_id = context["conversation_id"]
+        self.user_id = context["user_id"]
+        self.agents = {agent["slug"]: agent for agent in context["agents"]}
         self.backend = backend
         self.send_audio, self.send_event = send_audio, send_event
         self.clock = clock
@@ -81,16 +85,18 @@ class LiveSession:
         self.running: dict[str, asyncio.Task] = {}
         self.tool_error: BaseException | None = None
         self.results_pending = False
-        self.current: tuple[str, float] | None = None
-        self.queued: deque[str] = deque()
+        self.tasks: dict[int, dict] = {}
+        self.task_id = 0
+        self.conversations: dict[str, str] = {}
+        self.active: dict[str, int] = {}
+        self.busy: dict[str, int] = {}
+        self.queued: dict[str, deque[int]] = {}
         self.finished: deque[dict] = deque()
         self.answers: deque[str] = deque()
         self.answer_state: str | None = None
         self.asked_at = float("-inf")
         self.goodbye_at: float | None = None
         self.lines: dict[str, dict] = {}
-        self.spoken: list[dict] = []
-        self.handed_off = False
         self.line_id = 0
         self.final_usage: dict = {}
         self.tokens = {"input_tokens": 0, "output_tokens": 0}
@@ -100,7 +106,7 @@ class LiveSession:
             "type": "session.start",
             "session": {
                 "model": self.context["live_model"],
-                "instructions": prompts.voice_instructions(self.context),
+                "instructions": prompts.voice_instructions(),
                 "audio": {
                     "format": {"type": "audio/pcm", "rate": AUDIO_RATE},
                     "output": {"voice": self.context["voice"]},
@@ -112,9 +118,12 @@ class LiveSession:
                         "model": self.context["delegate_model"],
                         "reasoning": {"effort": self.context["delegate_reasoning"]},
                         "instructions": prompts.delegate_instructions(self.context),
-                        "tools": [prompts.SEND_TOOL, prompts.END_TOOL],
+                        "tools": [
+                            prompts.send_tool(self.context["agents"]),
+                            prompts.END_TOOL,
+                        ],
                         "tool_choice": "auto",
-                        "parallel_tool_calls": False,
+                        "parallel_tool_calls": True,
                     },
                     "acknowledgement_delay_ms": ACKNOWLEDGEMENT_DELAY_MS,
                 },
@@ -131,7 +140,9 @@ class LiveSession:
             self.close_requested.set()
 
     def agent_finished(self, event: dict) -> None:
-        if self.current is not None and not event.get("next_agent_slug"):
+        if str(event.get("conversation_id")) in self.active and not event.get(
+            "next_agent_slug"
+        ):
             self.finished.append(event)
 
     async def send(self, message: dict) -> None:
@@ -187,18 +198,11 @@ class LiveSession:
             or (other is not None and other["id"] > line["id"])
         ):
             self.line_id += 1
-            if speaker == "person":
-                self.handed_off = False
-            line = self.lines[speaker] = {
-                "id": self.line_id,
-                "speaker": speaker,
-                "text": "",
-                "skip": speaker == "agent"
-                and (self.handed_off or self.answer_state is not None),
-            }
-            self.spoken.append(line)
+            line = self.lines[speaker] = {"id": self.line_id, "text": ""}
         line["text"] = (line["text"] + delta)[-LINE_CHARS:]
         line["at"] = self.last_activity = now
+        if speaker == "person":
+            self.goodbye_at = now if GOODBYE.search(line["text"]) else None
         await self.send_event(
             {
                 "type": "line",
@@ -208,69 +212,67 @@ class LiveSession:
             }
         )
 
-    def hand_off(self) -> None:
-        self.handed_off = True
-        person, agent = self.lines.get("person"), self.lines.get("agent")
-        if person is None:
-            return
-        person["skip"] = True
-        if agent is not None and agent["id"] > person["id"]:
-            agent["skip"] = True
-
-    def spoken_settled(self) -> bool:
-        return bool(self.spoken) and not (
-            self.pending
-            or self.running
-            or self.results_pending
-            or self.clock() - max(line["at"] for line in self.spoken)
-            < SAVE_QUIET_SECONDS
-        )
-
-    async def save_spoken(self) -> None:
-        rows = [
-            {"role": ROLES[line["speaker"]], "text": line["text"].strip()}
-            for line in self.spoken
-            if not line["skip"] and line["text"].strip()
-        ]
-        self.spoken.clear()
-        if not rows:
-            return
-        try:
-            for start in range(0, len(rows), SAVE_ROWS):
-                await self.backend.save_messages(
-                    self.context, rows[start : start + SAVE_ROWS]
-                )
-        except Exception:
-            logger.exception("[live] could not save the spoken messages")
-            return
-        await self.send_event({"type": "saved"})
-
     def answering(self) -> bool:
         return self.answer_state is not None and self.person_heard_at < self.asked_at
 
-    async def start_task(self, task: str) -> dict:
-        self.current = (task, self.clock())
+    async def task_event(self, task: dict) -> None:
+        await self.send_event(
+            {
+                "type": "task",
+                "id": task["id"],
+                "agent_slug": task["agent"]["slug"],
+                "agent_name": task["agent"]["name"],
+                "text": task["text"],
+                "conversation_id": task["conversation_id"],
+                "status": task["status"],
+            }
+        )
+
+    async def start_task(self, task: dict) -> dict:
+        slug = task["agent"]["slug"]
+        self.busy[slug] = task["id"]
+        task["started_at"] = self.clock()
         try:
-            started = await self.backend.start_task(self.context, task)
+            if slug not in self.conversations:
+                self.conversations[slug] = await self.backend.new_conversation(slug)
+            task["conversation_id"] = self.conversations[slug]
+            self.active[task["conversation_id"]] = task["id"]
+            started = await self.backend.start_task(
+                task["conversation_id"], slug, task["text"]
+            )
         except Exception:
             logger.exception("[live] could not start the agent task")
             started = False
         if not started:
-            self.current = None
+            del self.busy[slug]
+            self.active.pop(task["conversation_id"], None)
+            task["status"] = "failed"
+            await self.task_event(task)
             return prompts.NOT_STARTED
-        await self.send_event({"type": "task", "status": "started"})
+        task["status"] = "started"
+        await self.task_event(task)
         return prompts.STARTED
 
     async def send_to_agent(self, arguments: dict) -> dict:
-        task = str(arguments.get("task") or "").strip()
-        if not task:
+        agent = self.agents.get(str(arguments.get("agent") or ""))
+        text = str(arguments.get("task") or "").strip()
+        if agent is None:
+            return prompts.NO_AGENT
+        if not text:
             return prompts.NO_TASK
         if self.answering():
             return prompts.NOT_A_REQUEST
-        self.hand_off()
-        await self.save_spoken()
-        if self.current is not None:
-            self.queued.append(task)
+        self.task_id += 1
+        task = self.tasks[self.task_id] = {
+            "id": self.task_id,
+            "agent": agent,
+            "text": text,
+            "conversation_id": None,
+            "status": "queued",
+        }
+        if agent["slug"] in self.busy:
+            self.queued.setdefault(agent["slug"], deque()).append(task["id"])
+            await self.task_event(task)
             return prompts.QUEUED
         return await self.start_task(task)
 
@@ -284,6 +286,7 @@ class LiveSession:
         )
 
     async def run_tool(self, call_id: str, name: str, arguments: dict) -> None:
+        logger.info(f"[live] tool call: {name}")
         if name == prompts.END_TOOL["name"]:
             self.goodbye_at = self.clock()
             return
@@ -368,21 +371,29 @@ class LiveSession:
 
     async def settle_tasks(self) -> None:
         now = self.clock()
-        if self.current is not None and now - self.current[1] >= TASK_WAIT_SECONDS:
-            self.finished.append({"status": "error"})
+        for conversation_id, task_id in self.active.items():
+            if now - self.tasks[task_id]["started_at"] >= TASK_WAIT_SECONDS:
+                self.finished.append(
+                    {"conversation_id": conversation_id, "status": "error"}
+                )
         while self.finished:
             event = self.finished.popleft()
-            if self.current is None:
+            task_id = self.active.pop(str(event.get("conversation_id")), None)
+            if task_id is None:
                 continue
-            task, self.current = self.current[0], None
-            self.answers.append(prompts.task_result(task, event))
+            task = self.tasks[task_id]
+            slug = task["agent"]["slug"]
+            del self.busy[slug]
+            task["status"], answer = prompts.task_result(task, event)
+            self.answers.append(answer)
             self.last_activity = now
-            await self.send_event({"type": "task", "status": "finished"})
-        if self.current is None and self.queued:
-            task = self.queued.popleft()
-            result = await self.start_task(task)
-            if "error" in result:
-                self.answers.append(prompts.FAILED.format(task=task))
+            await self.task_event(task)
+            waiting = self.queued.get(slug)
+            while waiting and slug not in self.busy:
+                following = self.tasks[waiting.popleft()]
+                result = await self.start_task(following)
+                if "error" in result:
+                    self.answers.append(prompts.failed(following))
 
     def quiet(self) -> bool:
         now = self.clock()
@@ -409,8 +420,7 @@ class LiveSession:
 
     def idle(self) -> bool:
         return not (
-            self.current is not None
-            or self.queued
+            self.busy
             or self.answers
             or self.clock() - self.last_activity < IDLE_SECONDS
         )
@@ -448,8 +458,6 @@ class LiveSession:
             else:
                 await self.settle_tasks()
                 await self.deliver_answer()
-                if self.spoken_settled():
-                    await self.save_spoken()
                 await asyncio.sleep(TICK_SECONDS)
         await self.send({"type": "session.close"})
         await asyncio.wait_for(self.closed.wait(), CLOSE_WAIT_SECONDS)
@@ -488,8 +496,7 @@ class LiveSession:
         if seconds is None:
             seconds = self.clock() - self.connected_at
         return {
-            "user_id": self.context["user_id"],
-            "conversation_id": self.conversation_id,
+            "user_id": self.user_id,
             "live_model": self.context["live_model"],
             "seconds": round(seconds, 1),
             "delegate_model": self.context["delegate_model"],
@@ -503,7 +510,6 @@ class LiveSession:
         except Exception:
             logger.exception("[live] the live voice session failed")
             failed = True
-        await self.save_spoken()
         if self.connected_at is not None:
             try:
                 await self.backend.report_usage(self.usage())

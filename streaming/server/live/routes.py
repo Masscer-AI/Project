@@ -12,7 +12,7 @@ from .session import LiveSession
 router = APIRouter()
 
 START_TIMEOUT_SECONDS = 10
-START_FIELDS = ("token", "conversation_id", "agent_slug", "timezone", "locale")
+START_FIELDS = ("token", "timezone", "locale")
 
 
 class Connection:
@@ -91,9 +91,7 @@ async def live_voice(websocket: WebSocket):
         return
     backend = Backend(start["token"], start["timezone"], start["locale"])
     try:
-        context = await backend.open_session(
-            start["conversation_id"], start["agent_slug"]
-        )
+        context = await backend.open_session()
     except SessionDenied as denied:
         await connection.refuse(denied.code, denied.billing_reason)
         return

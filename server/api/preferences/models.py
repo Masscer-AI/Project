@@ -28,6 +28,8 @@ class UserPreferences(models.Model):
         max_length=50, default="isolated", choices=MULTIAGENTIC_CHOICES
     )
     notification_settings = models.JSONField(default=default_notification_settings_dict)
+    live_model = models.CharField(max_length=50, blank=True, default="")
+    live_voice = models.CharField(max_length=50, blank=True, default="")
 
     def __str__(self):
         return f"UserPreferences for {self.user.username}: max_memory_messages={self.max_memory_messages}, autoscroll={self.autoscroll}, autoplay={self.autoplay}"

@@ -12,6 +12,7 @@ import {
   IconPlugConnected,
   IconBrandWhatsapp,
   IconBuilding,
+  IconHeadset,
   IconSettings,
   IconLogout,
   IconCalendarTime,
@@ -28,6 +29,7 @@ import {
 import { API_URL } from "../../modules/constants";
 import { useUnreadNotificationCount } from "../../hooks/useUnreadNotificationCount";
 import { useIsFeatureEnabled } from "../../hooks/useFeatureFlag";
+import { useLiveVoiceStore } from "../../modules/liveVoiceStore";
 import { useStore } from "../../modules/store";
 import "./Sidebar.css";
 
@@ -118,6 +120,10 @@ export const Sidebar: React.FC = () => {
   const isAudioToolsEnabled = useIsFeatureEnabled("audio-tools");
   const canEditPreferences = useIsFeatureEnabled("can-edit-preferences") === true;
   const canUseChat = useIsFeatureEnabled("can-use-chat") === true;
+  const isLiveVoiceEnabled = useIsFeatureEnabled("live-voice-chat") === true;
+  const livePhase = useLiveVoiceStore((state) => state.phase);
+  const toggleLiveVoice = useLiveVoiceStore((state) => state.toggle);
+  const liveLabel = t(livePhase === "off" ? "live-voice-start" : "live-voice-end");
   const hasOrgComplianceAccess =
     useIsFeatureEnabled("organization-compliance-access") === true;
   const canViewAlerts = useIsFeatureEnabled("view-alerts") === true;
@@ -389,6 +395,21 @@ export const Sidebar: React.FC = () => {
               </>
             )}
           </div>
+        )}
+
+        {canUseChat && isLiveVoiceEnabled && (
+          <Tooltip label={liveLabel} position="right" withArrow disabled={!collapsed}>
+            <button
+              type="button"
+              className="app-sidebar-live-btn"
+              data-active={livePhase !== "off"}
+              onClick={toggleLiveVoice}
+              aria-label={liveLabel}
+            >
+              <IconHeadset size={collapsed ? 18 : 16} />
+              {!collapsed && liveLabel}
+            </button>
+          </Tooltip>
         )}
 
         <nav className="app-sidebar-nav">

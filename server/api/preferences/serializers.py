@@ -21,6 +21,8 @@ class UserPreferencesSerializer(serializers.ModelSerializer):
             "theme",
             "multiagentic_modality",
             "notification_settings",
+            "live_model",
+            "live_voice",
         ]
 
     def to_representation(self, instance):
@@ -29,6 +31,20 @@ class UserPreferencesSerializer(serializers.ModelSerializer):
             instance.notification_settings
         )
         return data
+
+    def validate_live_model(self, value):
+        from api.ai_layers.live_voice import LIVE_MODELS
+
+        if value and value not in LIVE_MODELS:
+            raise serializers.ValidationError("Unknown live model.")
+        return value
+
+    def validate_live_voice(self, value):
+        from api.ai_layers.live_voice import LIVE_VOICE_IDS
+
+        if value and value not in LIVE_VOICE_IDS:
+            raise serializers.ValidationError("Unknown live voice.")
+        return value
 
     def validate_notification_settings(self, value):
         if value is None:

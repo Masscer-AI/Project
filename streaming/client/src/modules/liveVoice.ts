@@ -41,20 +41,32 @@ class LiveCapture extends AudioWorkletProcessor {
 registerProcessor("live-capture", LiveCapture);
 `;
 
+export type LiveVoiceTaskStatus =
+  | "queued"
+  | "started"
+  | "finished"
+  | "failed"
+  | "stopped";
+
 export type LiveVoiceEvent =
   | { type: "ready"; sample_rate: number }
   | { type: "line"; id: number; speaker: "person" | "agent"; text: string }
   | { type: "busy"; busy: boolean }
-  | { type: "task"; status: "started" | "finished" }
+  | {
+      type: "task";
+      id: number;
+      agent_slug: string;
+      agent_name: string;
+      text: string;
+      conversation_id: string | null;
+      status: LiveVoiceTaskStatus;
+    }
   | { type: "interrupted" }
   | { type: "error"; code: string; billing_reason: string | null }
-  | { type: "saved" }
   | { type: "ended"; reason: string; failed: boolean };
 
 export type LiveVoiceStart = {
   token: string;
-  conversation_id: string;
-  agent_slug: string;
   timezone: string;
   locale: string;
 };

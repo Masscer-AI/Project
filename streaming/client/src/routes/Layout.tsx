@@ -9,6 +9,7 @@ import { InAppNotificationListener } from "../components/InAppNotificationListen
 import { OrganizationSubscriptionBanner } from "../components/OrganizationSubscriptionBanner/OrganizationSubscriptionBanner";
 import { AssignmentsPanel } from "../components/AssignmentsPanel/AssignmentsPanel";
 import { AgentTaskListener } from "../components/AgentTaskListener/AgentTaskListener";
+import { LiveVoice } from "../components/LiveVoice/LiveVoice";
 import { useStore } from "../modules/store";
 import { getUser } from "../modules/apiCalls";
 import { TUserData } from "../types/chatTypes";
@@ -39,6 +40,7 @@ const Layout: React.FC = () => {
       <AgentTaskListener />
       <Outlet />
       <AssignmentsPanel floating />
+      {user && <LiveVoice />}
     </I18nextProvider>
   );
 };

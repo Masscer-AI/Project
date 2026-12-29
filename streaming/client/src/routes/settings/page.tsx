@@ -2,7 +2,12 @@ import React, { useEffect, useState, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useStore } from "../../modules/store";
 import { AppPage } from "../../components/AppPage/AppPage";
-import { getUser, updateUser } from "../../modules/apiCalls";
+import {
+  getLiveVoiceOptions,
+  getUser,
+  TLiveVoiceOptions,
+  updateUser,
+} from "../../modules/apiCalls";
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   previewNotificationSound,
@@ -80,6 +85,7 @@ export default function SettingsPage() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = parseSettingsTab(searchParams.get("tab"));
+  const isLiveVoiceEnabled = useIsFeatureEnabled("live-voice-chat") === true;
 
   useEffect(() => {
     if (!user) {
@@ -129,7 +135,10 @@ export default function SettingsPage() {
               <UserSection />
             </Tabs.Panel>
             <Tabs.Panel value="preferences">
-              <PreferencesSection />
+              <Stack gap="md">
+                <PreferencesSection />
+                {isLiveVoiceEnabled && <LiveVoiceSection />}
+              </Stack>
             </Tabs.Panel>
             <Tabs.Panel value="notifications">
               <NotificationSoundsSection />
@@ -398,6 +407,59 @@ const PreferencesSection = () => {
           />
           <MermaidPreview />
         </div>
+      </Stack>
+    </Card>
+  );
+};
+
+const LiveVoiceSection = () => {
+  const { t } = useTranslation();
+  const { userPreferences, setPreferences } = useStore((s) => ({
+    userPreferences: s.userPreferences,
+    setPreferences: s.setPreferences,
+  }));
+  const [options, setOptions] = useState<TLiveVoiceOptions | null>(null);
+
+  useEffect(() => {
+    getLiveVoiceOptions()
+      .then((loaded) => setOptions(loaded ?? null))
+      .catch(() => setOptions(null));
+  }, []);
+
+  if (!options) return null;
+
+  return (
+    <Card withBorder p="lg">
+      <Stack gap="md">
+        <div>
+          <Text fw={600}>{t("live-voice-settings-title")}</Text>
+          <Text size="sm" c="dimmed">
+            {t("live-voice-settings-description")}
+          </Text>
+        </div>
+        <NativeSelect
+          label={t("live-voice-voice")}
+          description={t("live-voice-voice-description")}
+          value={userPreferences.live_voice || ""}
+          onChange={(e) => setPreferences({ live_voice: e.currentTarget.value })}
+          data={options.voices.map((voice) => ({
+            value: voice.id === options.default_voice ? "" : voice.id,
+            label:
+              voice.accent && voice.gender
+                ? `${voice.name} · ${t(`live-voice-accent-${voice.accent}`)}, ${t(`live-voice-gender-${voice.gender}`)}`
+                : voice.name,
+          }))}
+        />
+        <NativeSelect
+          label={t("live-voice-model")}
+          description={t("live-voice-model-description")}
+          value={userPreferences.live_model || ""}
+          onChange={(e) => setPreferences({ live_model: e.currentTarget.value })}
+          data={options.models.map((model) => ({
+            value: model.id === options.default_model ? "" : model.id,
+            label: model.name,
+          }))}
+        />
       </Stack>
     </Card>
   );

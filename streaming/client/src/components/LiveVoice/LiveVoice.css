@@ -53,6 +53,7 @@
 
 .live-voice-top,
 .live-voice-lines,
+.live-voice-tasks,
 .live-voice-bottom {
   position: relative;
   width: 100%;
@@ -100,6 +101,37 @@
   max-width: 92%;
   font-size: 1.35rem;
   line-height: 1.4;
+}
+
+.live-voice-hint {
+  margin: auto;
+  max-width: 420px;
+  text-align: center;
+  color: rgba(244, 244, 245, 0.7);
+  font-size: 1.1rem;
+}
+
+.live-voice-tasks {
+  display: flex;
+  gap: 10px;
+  padding: 4px 20px 8px;
+  overflow-x: auto;
+}
+
+.live-voice-task {
+  flex: 0 0 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(24, 24, 28, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.live-voice-task > :first-child {
+  width: 100%;
 }
 
 .live-voice-bottom {

@@ -121,6 +121,39 @@
   padding: 0;
 }
 
+.app-sidebar-live-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--sidebar-border);
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.app-sidebar-live-btn:hover {
+  background: var(--sidebar-hover);
+}
+
+.app-sidebar-live-btn[data-active="true"] {
+  background: #12b886;
+  border-color: #12b886;
+  color: #fff;
+}
+
+.app-sidebar--collapsed .app-sidebar-live-btn {
+  width: 36px;
+  padding: 0;
+  align-self: center;
+}
+
 .app-sidebar-search {
   color: var(--sidebar-muted);
 }

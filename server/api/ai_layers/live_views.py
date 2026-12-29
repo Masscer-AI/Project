@@ -3,22 +3,19 @@ import secrets
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from api.ai_layers.access import accessible_agents_qs, get_user_organization
-from api.ai_layers.agent_task_helpers import validate_conversation_access
 from api.ai_layers.live_voice import (
     MAX_SESSION_SECONDS,
     billing_organization_id,
+    live_agents,
+    live_agents_qs,
     live_options,
-    save_spoken_messages,
     session_context,
-    spoken_messages,
 )
-from api.ai_layers.models import AgentKind, LanguageModel
+from api.ai_layers.models import LanguageModel
 from api.authenticate.decorators.feature_flag_required import feature_flag_required
 from api.authenticate.decorators.token_required import token_required
 from api.consumption.actions import (
@@ -44,42 +41,8 @@ def _body(request) -> dict | None:
     return payload if isinstance(payload, dict) else None
 
 
-def _conversation(conversation_id) -> Conversation | None:
-    try:
-        return Conversation.objects.filter(id=conversation_id).first()
-    except ValidationError:
-        return None
-
-
 def _whole_number(value) -> bool:
     return type(value) is int and value >= 0
-
-
-def _session_target(request):
-    payload = _body(request)
-    if payload is None:
-        return None, None, None, JsonResponse({"error": "Invalid JSON body"}, status=400)
-    conversation = _conversation(payload.get("conversation_id"))
-    if conversation is None:
-        return None, None, None, JsonResponse(
-            {"error": "Conversation not found"}, status=404
-        )
-    denied = validate_conversation_access(
-        conversation, request.user, get_user_organization(request.user)
-    )
-    if denied:
-        return None, None, None, denied
-    agent = (
-        accessible_agents_qs(request.user)
-        .filter(
-            slug=payload.get("agent_slug"),
-            agent_kind=AgentKind.CONVERSATIONAL_AGENT,
-        )
-        .first()
-    )
-    if agent is None:
-        return None, None, None, JsonResponse({"error": "Agent not found"}, status=404)
-    return payload, conversation, agent, None
 
 
 @csrf_exempt
@@ -87,10 +50,10 @@ def _session_target(request):
 @token_required
 @feature_flag_required("live-voice-chat")
 def live_session(request):
-    _payload, conversation, agent, refused = _session_target(request)
-    if refused:
-        return refused
-    organization_id = billing_organization_id(conversation)
+    agents = live_agents(request.user)
+    if not agents:
+        return JsonResponse({"error": "no_agents"}, status=409)
+    organization_id = billing_organization_id(request.user)
     if organization_id is not None:
         allowed, reason = _check_org_subscription(organization_id)
         if not allowed:
@@ -98,23 +61,21 @@ def live_session(request):
                 {"error": "organization_billing_blocked", "billing_reason": reason},
                 status=402,
             )
-    return JsonResponse(session_context(request.user, conversation, agent))
+    return JsonResponse(session_context(request.user, agents))
 
 
 @csrf_exempt
 @require_POST
 @token_required
 @feature_flag_required("live-voice-chat")
-def live_messages(request):
-    payload, conversation, agent, refused = _session_target(request)
-    if refused:
-        return refused
-    messages = spoken_messages(payload.get("messages"))
-    if messages is None:
-        return JsonResponse({"error": "Invalid messages"}, status=400)
-    return JsonResponse(
-        {"message_ids": save_spoken_messages(conversation, agent, messages)}
-    )
+def live_conversation(request):
+    payload = _body(request)
+    if payload is None:
+        return JsonResponse({"error": "Invalid JSON body"}, status=400)
+    if not live_agents_qs(request.user).filter(slug=payload.get("agent_slug")).exists():
+        return JsonResponse({"error": "Agent not found"}, status=404)
+    conversation = Conversation.objects.create(user=request.user)
+    return JsonResponse({"conversation_id": str(conversation.id)}, status=201)
 
 
 @require_GET
@@ -144,10 +105,9 @@ def live_usage(request):
     ):
         return JsonResponse({"error": "Invalid usage"}, status=400)
     user = User.objects.filter(id=payload.get("user_id")).first()
-    conversation = _conversation(payload.get("conversation_id"))
-    if user is None or conversation is None:
+    if user is None:
         return JsonResponse({"error": "Session not found"}, status=404)
-    organization_id = billing_organization_id(conversation)
+    organization_id = billing_organization_id(user)
     billed = register_live_session(
         user.id, payload["live_model"], seconds, organization_id=organization_id
     )

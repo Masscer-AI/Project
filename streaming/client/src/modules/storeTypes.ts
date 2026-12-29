@@ -37,6 +37,8 @@ export type TUserPreferences = {
   multiagentic_modality: "isolated" | "grupal";
   background_image_opacity: number;
   notification_settings: TNotificationSettings;
+  live_model?: string;
+  live_voice?: string;
 };
 
 export type TMermaidTheme = "dark" | "forest" | "neutral" | "base" | "light";

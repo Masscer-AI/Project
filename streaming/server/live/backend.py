@@ -4,7 +4,12 @@ from datetime import datetime, timezone
 import httpx
 
 API_URL = os.getenv("API_URL", "http://localhost:8000").rstrip("/")
-DENIED = {401: "not_allowed", 402: "billing", 403: "not_allowed", 404: "not_found"}
+DENIED = {
+    401: "not_allowed",
+    402: "billing",
+    403: "not_allowed",
+    409: "no_agents",
+}
 
 
 class SessionDenied(Exception):
@@ -20,12 +25,10 @@ class Backend:
         self.timezone_name = timezone_name
         self.locale = locale
 
-    async def open_session(self, conversation_id: str, agent_slug: str) -> dict:
+    async def open_session(self) -> dict:
         async with httpx.AsyncClient(timeout=15.0) as client:
             response = await client.post(
-                f"{API_URL}/v1/ai_layers/live/session/",
-                headers=self.user_headers,
-                json={"conversation_id": conversation_id, "agent_slug": agent_slug},
+                f"{API_URL}/v1/ai_layers/live/session/", headers=self.user_headers
             )
         if response.status_code in DENIED:
             raise SessionDenied(
@@ -34,14 +37,24 @@ class Backend:
         response.raise_for_status()
         return response.json()
 
-    async def start_task(self, context: dict, task: str) -> bool:
+    async def new_conversation(self, agent_slug: str) -> str:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.post(
+                f"{API_URL}/v1/ai_layers/live/conversation/",
+                headers=self.user_headers,
+                json={"agent_slug": agent_slug},
+            )
+        response.raise_for_status()
+        return response.json()["conversation_id"]
+
+    async def start_task(self, conversation_id: str, agent_slug: str, task: str) -> bool:
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.post(
                 f"{API_URL}/v1/ai_layers/agent-task/conversation/",
                 headers=self.user_headers,
                 json={
-                    "conversation_id": context["conversation_id"],
-                    "agent_slugs": [context["agent_slug"]],
+                    "conversation_id": conversation_id,
+                    "agent_slugs": [agent_slug],
                     "user_inputs": [{"type": "input_text", "text": task}],
                     "client_datetime": {
                         "utc_iso": datetime.now(timezone.utc).isoformat(),
@@ -51,19 +64,6 @@ class Backend:
                 },
             )
         return response.status_code == 202 and "task_id" in response.json()
-
-    async def save_messages(self, context: dict, messages: list[dict]) -> None:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(
-                f"{API_URL}/v1/ai_layers/live/messages/",
-                headers=self.user_headers,
-                json={
-                    "conversation_id": context["conversation_id"],
-                    "agent_slug": context["agent_slug"],
-                    "messages": messages,
-                },
-            )
-        response.raise_for_status()
 
     async def report_usage(self, usage: dict) -> None:
         async with httpx.AsyncClient(timeout=30.0) as client:
