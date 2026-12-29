@@ -17,6 +17,10 @@ import {
   IconMicrophone,
   IconMicrophoneOff,
   IconPhoneOff,
+  IconScreenShare,
+  IconScreenShareOff,
+  IconVideo,
+  IconVideoOff,
   IconWaveSine,
   IconX,
 } from "@tabler/icons-react";
@@ -24,6 +28,7 @@ import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import {
+  LiveVideoSource,
   LiveVoiceConnection,
   LiveVoiceEvent,
   LiveVoiceTaskStatus,
@@ -73,6 +78,12 @@ export const LiveVoice: React.FC = () => {
   const [speaking, setSpeaking] = useState(false);
   const [muted, setMuted] = useState(false);
   const [expanded, setExpanded] = useState(true);
+  const [videoAvailable, setVideoAvailable] = useState(false);
+  const [video, setVideo] = useState<{
+    stream: MediaStream;
+    source: LiveVideoSource;
+  } | null>(null);
+  const preview = useRef<HTMLVideoElement | null>(null);
   const linesEnd = useRef<HTMLDivElement | null>(null);
   const connection = useRef<LiveVoiceConnection | null>(null);
   const explained = useRef(false);
@@ -81,6 +92,7 @@ export const LiveVoice: React.FC = () => {
 
   const handleEvent = (event: LiveVoiceEvent) => {
     if (event.type === "ready") {
+      setVideoAvailable(event.video === true);
       setPhase("on");
     } else if (event.type === "line") {
       const line = { id: event.id, speaker: event.speaker, text: event.text };
@@ -132,6 +144,26 @@ export const LiveVoice: React.FC = () => {
     setBusy(false);
     setSpeaking(false);
     setMuted(false);
+    setVideoAvailable(false);
+    setVideo(null);
+  };
+
+  const handleVideo = (
+    stream: MediaStream | null,
+    source: LiveVideoSource | null
+  ) => setVideo(stream && source ? { stream, source } : null);
+
+  const toggleVideo = async (source: LiveVideoSource) => {
+    if (video?.source === source) {
+      connection.current?.stopVideo();
+      return;
+    }
+    try {
+      await connection.current?.shareVideo(source);
+    } catch (error) {
+      console.error("Could not share video:", error);
+      toast.error(t(`live-voice-error-${source}`));
+    }
   };
 
   const start = async () => {
@@ -146,7 +178,12 @@ export const LiveVoice: React.FC = () => {
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           locale: navigator.language,
         },
-        { onEvent: handleEvent, onSpeaking: setSpeaking, onClosed: handleClosed }
+        {
+          onEvent: handleEvent,
+          onSpeaking: setSpeaking,
+          onVideo: handleVideo,
+          onClosed: handleClosed,
+        }
       );
       if (wanted.current) {
         connection.current = opened;
@@ -195,6 +232,10 @@ export const LiveVoice: React.FC = () => {
     linesEnd.current?.scrollIntoView({ block: "end" });
   }, [lines, expanded]);
 
+  useEffect(() => {
+    if (preview.current) preview.current.srcObject = video?.stream ?? null;
+  }, [video, expanded]);
+
   if (phase === "off") return null;
 
   const working = tasks.filter((task) => task.status === "started").length;
@@ -230,6 +271,41 @@ export const LiveVoice: React.FC = () => {
     </ActionIcon>
   );
 
+  const canShareScreen =
+    typeof navigator.mediaDevices?.getDisplayMedia === "function";
+  const videoButtons = videoAvailable && (
+    <>
+      <ActionIcon
+        variant={video?.source === "camera" ? "filled" : "subtle"}
+        color={video?.source === "camera" ? "teal" : "gray"}
+        size="xl"
+        radius="xl"
+        onClick={() => toggleVideo("camera")}
+        aria-label={t(video?.source === "camera" ? "live-voice-camera-off" : "live-voice-camera-on")}
+        title={t(video?.source === "camera" ? "live-voice-camera-off" : "live-voice-camera-on")}
+      >
+        {video?.source === "camera" ? <IconVideo size={22} /> : <IconVideoOff size={22} />}
+      </ActionIcon>
+      {canShareScreen && (
+        <ActionIcon
+          variant={video?.source === "screen" ? "filled" : "subtle"}
+          color={video?.source === "screen" ? "teal" : "gray"}
+          size="xl"
+          radius="xl"
+          onClick={() => toggleVideo("screen")}
+          aria-label={t(video?.source === "screen" ? "live-voice-screen-off" : "live-voice-screen-on")}
+          title={t(video?.source === "screen" ? "live-voice-screen-off" : "live-voice-screen-on")}
+        >
+          {video?.source === "screen" ? (
+            <IconScreenShare size={22} />
+          ) : (
+            <IconScreenShareOff size={22} />
+          )}
+        </ActionIcon>
+      )}
+    </>
+  );
+
   if (!expanded) {
     return (
       <Dialog opened position={{ bottom: 16, right: 16 }} size="md" radius="md" withBorder>
@@ -256,6 +332,7 @@ export const LiveVoice: React.FC = () => {
               <IconArrowsMaximize size={20} />
             </ActionIcon>
             {muteButton}
+            {videoButtons}
             <Button
               color="red"
               size="xs"
@@ -303,6 +380,15 @@ export const LiveVoice: React.FC = () => {
             <IconX size={20} />
           </ActionIcon>
         </Group>
+        {video && (
+          <video
+            ref={preview}
+            className="live-voice-preview"
+            autoPlay
+            muted
+            playsInline
+          />
+        )}
         <div className="live-voice-lines">
           {lines.length === 0 && phase === "on" && (
             <Text className="live-voice-hint">{t("live-voice-hint")}</Text>
@@ -364,7 +450,10 @@ export const LiveVoice: React.FC = () => {
         )}
         <div className="live-voice-bottom">
           <Group className="live-voice-bar" justify="space-between" wrap="nowrap">
-            {muteButton}
+            <Group gap={4} wrap="nowrap">
+              {muteButton}
+              {videoButtons}
+            </Group>
             <Group gap="xs" wrap="nowrap">
               {waiting ? <Loader size="xs" color="gray" /> : <IconWaveSine size={18} />}
               <Text size="sm" aria-live="polite">

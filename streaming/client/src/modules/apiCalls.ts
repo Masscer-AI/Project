@@ -2199,7 +2199,7 @@ export const generateAudio = async (data: TGenerateAudioData) => {
 export type TLiveVoiceOptions = {
   default_model: string;
   default_voice: string;
-  models: { id: string; name: string }[];
+  models: { id: string; name: string; video: boolean }[];
   voices: {
     id: string;
     name: string;

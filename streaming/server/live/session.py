@@ -7,6 +7,7 @@ import time
 from array import array
 from collections import deque
 
+import httpx
 from websockets.asyncio.client import connect
 
 from ..logger import get_custom_logger
@@ -16,7 +17,9 @@ from .backend import Backend
 logger = get_custom_logger("live_session")
 
 LIVE_URL = "wss://api.openai.com/v1/live/sessions"
+CALL_URL = "https://api.openai.com/v1/live/sessions"
 AUDIO_RATE = 16000
+CALL_AUDIO_RATE = 24000
 AUDIO_FRAMES = 1500
 MAX_MESSAGE_BYTES = 8 * 1024 * 1024
 CONNECT_TIMEOUT_SECONDS = 15
@@ -63,6 +66,7 @@ class LiveSession:
         *,
         send_audio,
         send_event,
+        offer: str | None = None,
         clock=time.monotonic,
     ):
         self.context = context
@@ -71,6 +75,10 @@ class LiveSession:
         self.backend = backend
         self.send_audio, self.send_event = send_audio, send_event
         self.clock = clock
+        self.offer = offer
+        self.output_rate = AUDIO_RATE if offer is None else CALL_AUDIO_RATE
+        self.video_since: float | None = None
+        self.video_seconds = 0.0
         self.audio = asyncio.Queue(maxsize=AUDIO_FRAMES)
         self.ready = asyncio.Event()
         self.close_requested = asyncio.Event()
@@ -101,34 +109,37 @@ class LiveSession:
         self.final_usage: dict = {}
         self.tokens = {"input_tokens": 0, "output_tokens": 0}
 
-    def start_message(self) -> dict:
+    def session_config(self) -> dict:
+        audio = {"output": {"voice": self.context["voice"]}}
+        if self.offer is None:
+            audio["format"] = {"type": "audio/pcm", "rate": AUDIO_RATE}
         return {
-            "type": "session.start",
-            "session": {
-                "model": self.context["live_model"],
-                "instructions": prompts.voice_instructions(),
-                "audio": {
-                    "format": {"type": "audio/pcm", "rate": AUDIO_RATE},
-                    "output": {"voice": self.context["voice"]},
+            "model": self.context["live_model"],
+            "instructions": prompts.voice_instructions(self.context),
+            "audio": audio,
+            "store": False,
+            "delegation": {
+                "type": "responses",
+                "responses": {
+                    "model": self.context["delegate_model"],
+                    "reasoning": {"effort": self.context["delegate_reasoning"]},
+                    "instructions": prompts.delegate_instructions(self.context),
+                    "tools": [
+                        prompts.send_tool(self.context["agents"]),
+                        prompts.END_TOOL,
+                    ],
+                    "tool_choice": "auto",
+                    "parallel_tool_calls": True,
                 },
-                "store": False,
-                "delegation": {
-                    "type": "responses",
-                    "responses": {
-                        "model": self.context["delegate_model"],
-                        "reasoning": {"effort": self.context["delegate_reasoning"]},
-                        "instructions": prompts.delegate_instructions(self.context),
-                        "tools": [
-                            prompts.send_tool(self.context["agents"]),
-                            prompts.END_TOOL,
-                        ],
-                        "tool_choice": "auto",
-                        "parallel_tool_calls": True,
-                    },
-                    "acknowledgement_delay_ms": ACKNOWLEDGEMENT_DELAY_MS,
-                },
+                "acknowledgement_delay_ms": ACKNOWLEDGEMENT_DELAY_MS,
             },
         }
+
+    def set_video(self, on: bool) -> None:
+        now = self.clock()
+        if self.video_since is not None:
+            self.video_seconds += now - self.video_since
+        self.video_since = now if on and self.offer is not None else None
 
     def feed(self, pcm: bytes) -> None:
         if not self.close_requested.is_set() and not self.audio.full():
@@ -177,9 +188,12 @@ class LiveSession:
             return
         if _loud(pcm):
             now = self.clock()
-            self.play_until = max(now, self.play_until) + len(pcm) / (2 * AUDIO_RATE)
+            self.play_until = max(now, self.play_until) + len(pcm) / (
+                2 * self.output_rate
+            )
             self.last_activity = now
-        await self.send_audio(pcm)
+        if self.offer is None:
+            await self.send_audio(pcm)
 
     async def transcript(self, speaker: str, delta: str) -> None:
         if not delta:
@@ -348,12 +362,17 @@ class LiveSession:
             self.running[call_id] = task
             task.add_done_callback(lambda done: self.tool_done(call_id, done))
 
+    async def started(self) -> None:
+        if self.ready.is_set():
+            return
+        self.connected_at = self.last_activity = self.clock()
+        self.ready.set()
+        await self.send_event({"type": "ready", "sample_rate": AUDIO_RATE})
+
     async def handle(self, message: dict) -> None:
         kind = message.get("type")
         if kind == "session.started":
-            self.connected_at = self.last_activity = self.clock()
-            self.ready.set()
-            await self.send_event({"type": "ready", "sample_rate": AUDIO_RATE})
+            await self.started()
         elif kind in SPEAKERS:
             await self.transcript(SPEAKERS[kind], message.get("delta", ""))
         elif kind == "session.output_audio.delta":
@@ -462,9 +481,27 @@ class LiveSession:
         await self.send({"type": "session.close"})
         await asyncio.wait_for(self.closed.wait(), CLOSE_WAIT_SECONDS)
 
+    async def open_call(self) -> str:
+        async with httpx.AsyncClient(timeout=CONNECT_TIMEOUT_SECONDS) as client:
+            response = await client.post(
+                CALL_URL,
+                headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"},
+                json={
+                    "session": self.session_config(),
+                    "transport": {"type": "webrtc", "sdp": self.offer},
+                },
+            )
+        if response.status_code != 201:
+            raise RuntimeError(
+                f"GPT Live refused the call: {response.status_code}: {response.text[:500]}"
+            )
+        call = response.json()
+        await self.send_event({"type": "answer", "sdp": call["transport"]["sdp"]})
+        return f"{CALL_URL.replace('https', 'wss', 1)}/{call['session']['id']}/attach"
+
     async def converse(self) -> None:
         self.upstream = await connect(
-            LIVE_URL,
+            LIVE_URL if self.offer is None else await self.open_call(),
             additional_headers={
                 "Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"
             },
@@ -474,10 +511,13 @@ class LiveSession:
         )
         loops = []
         try:
-            await self.send(self.start_message())
-            loops = [
+            if self.offer is None:
+                await self.send({"type": "session.start", "session": self.session_config()})
+                loops = [asyncio.create_task(self.transmit())]
+            else:
+                await self.started()
+            loops += [
                 asyncio.create_task(self.receive()),
-                asyncio.create_task(self.transmit()),
                 asyncio.create_task(self.lifetime()),
             ]
             await asyncio.wait(loops, return_when=asyncio.FIRST_COMPLETED)
@@ -497,6 +537,7 @@ class LiveSession:
             seconds = self.clock() - self.connected_at
         return {
             "user_id": self.user_id,
+            "video_seconds": round(min(self.video_seconds, seconds), 1),
             "live_model": self.context["live_model"],
             "seconds": round(seconds, 1),
             "delegate_model": self.context["delegate_model"],
@@ -510,6 +551,7 @@ class LiveSession:
         except Exception:
             logger.exception("[live] the live voice session failed")
             failed = True
+        self.set_video(False)
         if self.connected_at is not None:
             try:
                 await self.backend.report_usage(self.usage())

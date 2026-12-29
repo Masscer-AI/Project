@@ -163,6 +163,7 @@ LIVE_MODEL_PRICING_USD_PER_MINUTE = {
     "gpt-live-1": 0.05,
     "gpt-live-1.2": 0.05,
 }
+LIVE_VIDEO_EXTRA_USD_PER_MINUTE = {"gpt-live-1.2": 0.02}
 
 def calculate_consumption_image_generation(model_slug: str) -> float:
     price = IMAGE_MODEL_PRICING_USD.get(model_slug)
@@ -216,12 +217,18 @@ def register_video_generation(user_id, model_slug, duration_seconds, organizatio
         print(e, "exception trying to register video generation for user", user_id)
         return False
 
-def register_live_session(user_id, live_model, seconds, organization_id=None):
+def register_live_session(
+    user_id, live_model, seconds, organization_id=None, video_seconds=0
+):
     price_per_minute = LIVE_MODEL_PRICING_USD_PER_MINUTE.get(live_model)
     if price_per_minute is None:
         raise ValueError(f"No pricing configured for live model '{live_model}'")
+    video_extra_per_minute = LIVE_VIDEO_EXTRA_USD_PER_MINUTE.get(live_model, 0)
 
-    consumption_amount = Decimal(str(price_per_minute)) * Decimal(str(seconds)) / 60
+    consumption_amount = (
+        Decimal(str(price_per_minute)) * Decimal(str(seconds))
+        + Decimal(str(video_extra_per_minute)) * Decimal(str(video_seconds))
+    ) / 60
     complete_consumption = apply_winning_rate_to_consumption(consumption_amount)
     compute_units_amount = convert_usd_to_currency(complete_consumption, "compute-unit")
 

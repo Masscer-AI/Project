@@ -457,7 +457,9 @@ const LiveVoiceSection = () => {
           onChange={(e) => setPreferences({ live_model: e.currentTarget.value })}
           data={options.models.map((model) => ({
             value: model.id === options.default_model ? "" : model.id,
-            label: model.name,
+            label: model.video
+              ? t("live-voice-model-with-video", { name: model.name })
+              : model.name,
           }))}
         />
       </Stack>

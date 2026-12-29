@@ -12,6 +12,8 @@ from .session import LiveSession
 router = APIRouter()
 
 START_TIMEOUT_SECONDS = 10
+OFFER_TIMEOUT_SECONDS = 30
+MAX_OFFER_CHARS = 100_000
 START_FIELDS = ("token", "timezone", "locale")
 
 
@@ -60,6 +62,21 @@ class Connection:
             return start
         return None
 
+    async def offer(self) -> str | None:
+        await self.send_event({"type": "offer_needed"})
+        try:
+            offer = await asyncio.wait_for(
+                self.websocket.receive_json(), OFFER_TIMEOUT_SECONDS
+            )
+        except (asyncio.TimeoutError, WebSocketDisconnect, ValueError, KeyError):
+            return None
+        if not isinstance(offer, dict) or offer.get("type") != "offer":
+            return None
+        sdp = offer.get("sdp")
+        if isinstance(sdp, str) and 0 < len(sdp) <= MAX_OFFER_CHARS:
+            return sdp
+        return None
+
     async def listen(self, session: LiveSession) -> None:
         while True:
             message = await self.websocket.receive()
@@ -68,8 +85,12 @@ class Connection:
                 return
             if message.get("bytes") is not None:
                 session.feed(message["bytes"])
-            elif json.loads(message["text"]).get("type") == "end":
+                continue
+            event = json.loads(message["text"])
+            if event.get("type") == "end":
                 session.finish("ended")
+            elif event.get("type") == "video":
+                session.set_video(event.get("on") is True)
 
 
 def _configured() -> bool:
@@ -98,9 +119,16 @@ async def live_voice(websocket: WebSocket):
     except httpx.HTTPError:
         await connection.refuse("unavailable")
         return
+    offer = None
+    if context["video"]:
+        offer = await connection.offer()
+        if offer is None:
+            await connection.refuse("bad_request")
+            return
     session = LiveSession(
         context,
         backend,
+        offer=offer,
         send_audio=connection.send_audio,
         send_event=connection.send_event,
     )

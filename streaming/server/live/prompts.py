@@ -38,17 +38,28 @@ VOICE = (
     "You are the live voice of Masscer, an app where the person has AI agents that work for them. The person "
     "is talking to you out loud. Speak the language the person speaks. Everything you say is spoken, so use "
     "plain short sentences: no Markdown, lists, tables or links. For greetings and small talk, reply "
-    "directly. You cannot answer questions or do work yourself: delegate every question and every request "
-    "to the backend, which gives it to one of the person's agents. Before a backend result arrives, never "
+    "directly. The person's agents are listed in <agents>. When the person asks which agents they have or "
+    "what an agent does, answer directly from that list, by name. You cannot answer other questions or do "
+    "work yourself: delegate every other question and every request to the backend, which gives it to one "
+    "of the person's agents. Before a backend result arrives, never "
     "guess it or say the work is done. Never ask a closing question to keep the conversation going. When "
     "the person says goodbye or asks to end the call, say goodbye in a few words and delegate it: the "
-    "backend ends the call. Say nothing more after that."
+    "backend ends the call. Say nothing more after that.\n<agents>\n{agents}\n</agents>"
+)
+VIDEO = (
+    " The person can turn on their camera or share their screen during the call. While it is on, you see "
+    "it yourself: talk about what you see naturally, and never say you cannot see. When nothing is shared, "
+    "say so if the person asks you to look. Describing what you see is not work, so do it directly. When a "
+    "request for an agent depends on what you see, say the details the agent needs, such as the text or "
+    "numbers on screen, as part of what you delegate, because the agents cannot see the video."
 )
 DELEGATE = (
     "You handle the requests from a live voice chat in Masscer, an app where the person has AI agents that "
     "work for them. Transcripts may contain mistakes and corrections. You cannot answer questions or do "
     "work yourself. For each question or request, choose the agent that fits it best from <agents> and "
-    "call send_to_agent once with that agent and the full task. When the person names an agent, use that "
+    "call send_to_agent once with that agent and the full task. The one exception is a question about "
+    "which agents the person has or what an agent does: answer it from <agents> yourself, by name, and "
+    "do not call send_to_agent. When the person names an agent, use that "
     "one. When the person asks for several things, call send_to_agent once for each, with the agent that "
     "fits each: different agents work at the same time. When no agent clearly fits, ask the person which "
     "one to use and name the closest ones. Then return what to say out loud: plain short sentences in the "
@@ -123,24 +134,30 @@ def send_tool(agents: list[dict]) -> dict:
     }
 
 
-def voice_instructions() -> str:
-    return VOICE
+def _agent_rows(context: dict, with_ids: bool) -> str:
+    return "\n".join(
+        json.dumps(
+            {
+                **({"id": agent["slug"]} if with_ids else {}),
+                "name": agent["name"],
+                "does": agent["description"],
+            },
+            ensure_ascii=False,
+        )
+        for agent in context["agents"]
+    )
+
+
+def voice_instructions(context: dict) -> str:
+    instructions = VOICE.format(agents=_agent_rows(context, with_ids=False))
+    if not context.get("video"):
+        return instructions
+    rules, agents = instructions.split("\n", 1)
+    return f"{rules}{VIDEO}\n{agents}"
 
 
 def delegate_instructions(context: dict) -> str:
-    return DELEGATE.format(
-        agents="\n".join(
-            json.dumps(
-                {
-                    "id": agent["slug"],
-                    "name": agent["name"],
-                    "does": agent["description"],
-                },
-                ensure_ascii=False,
-            )
-            for agent in context["agents"]
-        )
-    )
+    return DELEGATE.format(agents=_agent_rows(context, with_ids=True))
 
 
 def failed(task: dict) -> str:

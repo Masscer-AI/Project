@@ -119,6 +119,7 @@ class LiveVoiceTests(TestCase):
         self.assertEqual(body["user_id"], self.owner.id)
         self.assertEqual(body["live_model"], "gpt-live-1")
         self.assertEqual(body["voice"], "marin")
+        self.assertFalse(body["video"])
         self.assertIn(
             {
                 "slug": self.agent.slug,
@@ -149,6 +150,7 @@ class LiveVoiceTests(TestCase):
         body = self._session(self.owner).json()
         self.assertEqual(body["live_model"], "gpt-live-1.2")
         self.assertEqual(body["voice"], "vesper")
+        self.assertTrue(body["video"])
 
     def test_unknown_live_voice_is_rejected(self):
         self.assertEqual(self._preferences(live_voice="not-a-voice").status_code, 400)
@@ -164,7 +166,10 @@ class LiveVoiceTests(TestCase):
             "/v1/ai_layers/live/options/", HTTP_AUTHORIZATION=f"Token {token.key}"
         ).json()
         self.assertEqual(body["default_voice"], "marin")
-        self.assertIn({"id": "gpt-live-1.2", "name": "GPT-Live 1.2"}, body["models"])
+        self.assertIn(
+            {"id": "gpt-live-1.2", "name": "GPT-Live 1.2", "video": True},
+            body["models"],
+        )
         self.assertIn(
             {"id": "vesper", "name": "Vesper", "accent": "british", "gender": "masculine"},
             body["voices"],
@@ -216,6 +221,27 @@ class LiveVoiceTests(TestCase):
         self.assertEqual(charge.amount, Decimal("57.5"))
         self.wallet.refresh_from_db()
         self.assertEqual(self.wallet.subscription_balance, Decimal("942.5"))
+
+    @patch(WALLET_SUBSCRIPTION, return_value=(True, ""))
+    def test_usage_charges_more_for_the_time_video_was_shared(self, _subscription):
+        self.client.post(
+            USAGE_URL,
+            self._usage(live_model="gpt-live-1.2", seconds=120, video_seconds=60),
+            content_type="application/json",
+            **INTERNAL,
+        )
+        charge = Consumption.objects.get(is_for="live_voice")
+        self.assertEqual(charge.amount, Decimal("138"))
+
+    def test_usage_with_more_video_than_call_time_is_rejected(self):
+        response = self.client.post(
+            USAGE_URL,
+            self._usage(seconds=60, video_seconds=61),
+            content_type="application/json",
+            **INTERNAL,
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Consumption.objects.exists())
 
     @patch(WALLET_SUBSCRIPTION, return_value=(True, ""))
     def test_usage_also_charges_the_delegate_model_tokens(self, _subscription):

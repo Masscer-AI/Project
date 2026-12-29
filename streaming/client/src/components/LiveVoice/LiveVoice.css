@@ -103,6 +103,19 @@
   line-height: 1.4;
 }
 
+.live-voice-preview {
+  position: absolute;
+  top: 84px;
+  right: 20px;
+  z-index: 1;
+  width: min(28vw, 240px);
+  max-height: 30vh;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #000;
+  object-fit: cover;
+}
+
 .live-voice-hint {
   margin: auto;
   max-width: 420px;

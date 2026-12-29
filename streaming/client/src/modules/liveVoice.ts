@@ -4,6 +4,10 @@ const INPUT_RATE = 16000;
 const FRAME_SAMPLES = 640;
 const PLAY_AHEAD_SECONDS = 0.05;
 const LOUD = 100;
+const ICE_WAIT_MS = 3000;
+const LEVEL_CHECK_MS = 120;
+const LEVEL_HOLD_MS = 400;
+const LEVEL_LOUD = 4;
 
 const CAPTURE_WORKLET = `
 class LiveCapture extends AudioWorkletProcessor {
@@ -49,7 +53,9 @@ export type LiveVoiceTaskStatus =
   | "stopped";
 
 export type LiveVoiceEvent =
-  | { type: "ready"; sample_rate: number }
+  | { type: "ready"; sample_rate: number; video?: boolean }
+  | { type: "offer_needed" }
+  | { type: "answer"; sdp: string }
   | { type: "line"; id: number; speaker: "person" | "agent"; text: string }
   | { type: "busy"; busy: boolean }
   | {
@@ -71,9 +77,12 @@ export type LiveVoiceStart = {
   locale: string;
 };
 
+export type LiveVideoSource = "camera" | "screen";
+
 type LiveVoiceHandlers = {
   onEvent: (event: LiveVoiceEvent) => void;
   onSpeaking: (speaking: boolean) => void;
+  onVideo: (stream: MediaStream | null, source: LiveVideoSource | null) => void;
   onClosed: () => void;
 };
 
@@ -84,6 +93,11 @@ export class LiveVoiceConnection {
   private ready = false;
   private closed = false;
   private speakingTimer: ReturnType<typeof setTimeout> | null = null;
+  private peer: RTCPeerConnection | null = null;
+  private videoSender: RTCRtpSender | null = null;
+  private videoTrack: MediaStreamTrack | null = null;
+  private remoteAudio: HTMLAudioElement | null = null;
+  private levelTimer: ReturnType<typeof setInterval> | null = null;
 
   private constructor(
     private stream: MediaStream,
@@ -147,10 +161,116 @@ export class LiveVoiceConnection {
     if (this.closed) return;
     this.closed = true;
     if (this.speakingTimer) clearTimeout(this.speakingTimer);
+    if (this.levelTimer) clearInterval(this.levelTimer);
+    this.videoTrack?.stop();
+    this.remoteAudio?.pause();
+    this.peer?.close();
     this.stream.getTracks().forEach((track) => track.stop());
     void this.context.close();
     this.socket.close();
     this.handlers.onClosed();
+  }
+
+  async shareVideo(source: LiveVideoSource) {
+    if (!this.videoSender) return;
+    const media =
+      source === "camera"
+        ? await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: "environment" },
+              width: { ideal: 1280 },
+              frameRate: { ideal: 15 },
+            },
+          })
+        : await navigator.mediaDevices.getDisplayMedia({
+            video: { frameRate: { ideal: 10 } },
+          });
+    const track = media.getVideoTracks()[0];
+    if (this.closed || !track) {
+      media.getTracks().forEach((item) => item.stop());
+      return;
+    }
+    this.dropVideoTrack();
+    this.videoTrack = track;
+    track.onended = () => this.stopVideo();
+    await this.videoSender.replaceTrack(track);
+    this.sendControl({ type: "video", on: true });
+    this.handlers.onVideo(media, source);
+  }
+
+  stopVideo() {
+    if (!this.videoTrack) return;
+    this.dropVideoTrack();
+    void this.videoSender?.replaceTrack(null);
+    this.sendControl({ type: "video", on: false });
+    this.handlers.onVideo(null, null);
+  }
+
+  private dropVideoTrack() {
+    if (!this.videoTrack) return;
+    this.videoTrack.onended = null;
+    this.videoTrack.stop();
+    this.videoTrack = null;
+  }
+
+  private sendControl(message: object) {
+    if (this.socket.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify(message));
+    }
+  }
+
+  private async offer() {
+    const peer = new RTCPeerConnection();
+    this.peer = peer;
+    this.stream.getAudioTracks().forEach((track) => peer.addTrack(track, this.stream));
+    this.videoSender = peer.addTransceiver("video", { direction: "sendonly" }).sender;
+    peer.createDataChannel("oai-events");
+    peer.ontrack = (event) => {
+      if (event.track.kind === "audio") this.playRemote(event.track);
+    };
+    peer.onconnectionstatechange = () => {
+      if (peer.connectionState === "failed") this.close();
+    };
+    await peer.setLocalDescription(await peer.createOffer());
+    if (peer.iceGatheringState !== "complete") {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, ICE_WAIT_MS);
+        peer.addEventListener("icegatheringstatechange", () => {
+          if (peer.iceGatheringState === "complete") {
+            clearTimeout(timer);
+            resolve();
+          }
+        });
+      });
+    }
+    this.sendControl({ type: "offer", sdp: peer.localDescription?.sdp ?? "" });
+  }
+
+  private playRemote(track: MediaStreamTrack) {
+    const remote = new MediaStream([track]);
+    const audio = new Audio();
+    audio.autoplay = true;
+    audio.srcObject = remote;
+    void audio.play().catch(() => undefined);
+    this.remoteAudio = audio;
+    const analyser = this.context.createAnalyser();
+    this.context.createMediaStreamSource(remote).connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+    let speaking = false;
+    let loudAt = 0;
+    this.levelTimer = setInterval(() => {
+      analyser.getByteTimeDomainData(samples);
+      let peak = 0;
+      for (let i = 0; i < samples.length; i++) {
+        peak = Math.max(peak, Math.abs(samples[i] - 128));
+      }
+      if (peak > LEVEL_LOUD) loudAt = performance.now();
+      const now = performance.now() - loudAt < LEVEL_HOLD_MS;
+      if (now !== speaking) {
+        speaking = now;
+        this.handlers.onSpeaking(speaking);
+      }
+    }, LEVEL_CHECK_MS);
   }
 
   private capture() {
@@ -159,7 +279,7 @@ export class LiveVoiceConnection {
     const silence = this.context.createGain();
     silence.gain.value = 0;
     capture.port.onmessage = (message) => {
-      if (this.ready && this.socket.readyState === WebSocket.OPEN) {
+      if (this.ready && !this.peer && this.socket.readyState === WebSocket.OPEN) {
         this.socket.send(message.data);
       }
     };
@@ -172,10 +292,29 @@ export class LiveVoiceConnection {
       return;
     }
     const event = JSON.parse(data) as LiveVoiceEvent;
+    if (event.type === "offer_needed") {
+      this.offer().catch((error) => {
+        console.error("Could not start the live video call:", error);
+        this.close();
+      });
+      return;
+    }
+    if (event.type === "answer") {
+      this.peer
+        ?.setRemoteDescription({ type: "answer", sdp: event.sdp })
+        .catch((error) => {
+          console.error("Could not connect the live video call:", error);
+          this.close();
+        });
+      return;
+    }
     if (event.type === "ready") {
       this.sampleRate = event.sample_rate;
       this.ready = true;
-    } else if (event.type === "interrupted") {
+      this.handlers.onEvent({ ...event, video: this.peer !== null });
+      return;
+    }
+    if (event.type === "interrupted" && !this.peer) {
       this.stopPlayback();
     }
     this.handlers.onEvent(event);

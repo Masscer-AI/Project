@@ -93,10 +93,13 @@ def live_usage(request):
     if payload is None:
         return JsonResponse({"error": "Invalid JSON body"}, status=400)
     seconds = payload.get("seconds")
+    video_seconds = payload.get("video_seconds", 0)
     tokens = [payload.get("input_tokens"), payload.get("output_tokens")]
     if (
         type(seconds) not in (int, float)
         or not 0 <= seconds <= MAX_SESSION_SECONDS * 2
+        or type(video_seconds) not in (int, float)
+        or not 0 <= video_seconds <= seconds
         or payload.get("live_model") not in LIVE_MODEL_PRICING_USD_PER_MINUTE
         or not all(_whole_number(count) for count in [*tokens, payload.get("user_id")])
         or not LanguageModel.objects.filter(
@@ -109,7 +112,11 @@ def live_usage(request):
         return JsonResponse({"error": "Session not found"}, status=404)
     organization_id = billing_organization_id(user)
     billed = register_live_session(
-        user.id, payload["live_model"], seconds, organization_id=organization_id
+        user.id,
+        payload["live_model"],
+        seconds,
+        organization_id=organization_id,
+        video_seconds=video_seconds,
     )
     if any(tokens):
         register_llm_interaction(
