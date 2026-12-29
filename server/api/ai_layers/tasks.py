@@ -71,6 +71,27 @@ def _serialize_prev_messages(conversation, before_message_id, limit=None, *, use
     ]
 
 @shared_task
+def refresh_agent_description_task(agent_id: int, billing_user_id: int):
+    from django.contrib.auth.models import User
+
+    from api.ai_layers.agent_description import regenerate_agent_description
+    from api.ai_layers.models import Agent
+    from api.ai_layers.views import _invalidate_agent_cache_for_user_and_org
+
+    agent = Agent.objects.filter(id=agent_id).first()
+    user = User.objects.filter(id=billing_user_id).first()
+    if agent is None or user is None:
+        return None
+    try:
+        description = regenerate_agent_description(agent, billing_user_id=user.id)
+    except Exception:
+        logger.exception("Could not refresh the description of agent %s", agent.slug)
+        return None
+    _invalidate_agent_cache_for_user_and_org(user, agent.organization)
+    return description
+
+
+@shared_task
 def async_generate_agent_profile_picture(agent_id: int):
     profile_picture_url = generate_agent_profile_picture(agent_id)
     return profile_picture_url

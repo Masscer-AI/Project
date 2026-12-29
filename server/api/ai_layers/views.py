@@ -41,6 +41,12 @@ CACHE_TIMEOUT = 60 * 60 * 24
 
 fake = Faker()
 
+def _refresh_agent_description(agent, user):
+    from api.ai_layers.tasks import refresh_agent_description_task
+
+    refresh_agent_description_task.delay(agent.id, user.id)
+
+
 def _invalidate_agent_cache_for_user_and_org(user, agent_organization=None):
     """
     Invalidate agent cache so updated agent data is reflected on next fetch.
@@ -243,9 +249,17 @@ class AgentView(View):
             if agent.organization is None:
                 agent.allowed_roles.clear()
 
+        prompt_before = (agent.act_as, agent.system_prompt)
+        description_before = agent.description
         serializer = AgentSerializer(agent, data=agent_payload, partial=True, context={"request": request})
         if serializer.is_valid():
             serializer.save()
+            if (
+                agent.agent_kind == AgentKind.CONVERSATIONAL_AGENT
+                and (agent.act_as, agent.system_prompt) != prompt_before
+                and agent.description == description_before
+            ):
+                _refresh_agent_description(agent, request.user)
 
             if agent.organization_id:
                 if access_mode == "org_roles":
@@ -287,6 +301,8 @@ class AgentView(View):
         serializer = AgentSerializer(data=agent_payload, context={"request": request})
         if serializer.is_valid():
             serializer.save(user=request.user)
+            if not serializer.instance.description.strip():
+                _refresh_agent_description(serializer.instance, request.user)
 
             _invalidate_agent_cache_for_user_and_org(
                 request.user,

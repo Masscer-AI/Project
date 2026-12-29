@@ -6,9 +6,11 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 
 from api.ai_layers.models import Agent, LanguageModel
-from api.authenticate.models import Organization, UserProfile
+from api.authenticate.models import Organization, Token, UserProfile
 from api.consumption.models import Currency
 from api.providers.models import AIProvider
+
+REFRESH = "api.ai_layers.tasks.refresh_agent_description_task.delay"
 
 
 def _seed_llm():
@@ -113,3 +115,60 @@ class FillEmptyAgentDescriptionTests(TestCase):
         self.agent.refresh_from_db()
         self.assertEqual(result, "Fresh specialty blurb.")
         self.assertEqual(self.agent.description, result)
+
+
+class DescriptionFollowsThePromptTests(TestCase):
+    def setUp(self):
+        self.llm = _seed_llm()
+        self.user = User.objects.create_user(username="desc-editor", password="x")
+        self.agent = Agent.objects.create(
+            name="Tax Helper",
+            slug="tax-helper-follow",
+            salute="hi",
+            act_as="You help with taxes.",
+            description="Helps with taxes.",
+            user=self.user,
+            llm=self.llm,
+            model_slug=self.llm.slug,
+        )
+        self.headers = {
+            "HTTP_AUTHORIZATION": f"Token {Token.objects.create(user=self.user).key}"
+        }
+
+    def _update(self, **changes):
+        return self.client.put(
+            f"/v1/ai_layers/agents/{self.agent.slug}/",
+            {"llm": {"slug": self.llm.slug}, **changes},
+            content_type="application/json",
+            **self.headers,
+        )
+
+    @patch(REFRESH)
+    def test_editing_the_prompt_refreshes_the_description(self, refresh):
+        response = self._update(act_as="You review contracts.")
+        self.assertEqual(response.status_code, 200)
+        refresh.assert_called_once_with(self.agent.id, self.user.id)
+
+    @patch(REFRESH)
+    def test_other_edits_leave_the_description_alone(self, refresh):
+        self.assertEqual(self._update(name="Tax Helper 2").status_code, 200)
+        refresh.assert_not_called()
+
+    @patch(REFRESH)
+    def test_a_description_written_with_the_prompt_is_kept(self, refresh):
+        response = self._update(
+            act_as="You review contracts.", description="Reviews contracts."
+        )
+        self.assertEqual(response.status_code, 200)
+        refresh.assert_not_called()
+        self.agent.refresh_from_db()
+        self.assertEqual(self.agent.description, "Reviews contracts.")
+
+    @patch("api.ai_layers.agent_description.regenerate_agent_description")
+    def test_the_task_bills_the_person_who_edited(self, regenerate):
+        from api.ai_layers.tasks import refresh_agent_description_task
+
+        regenerate.return_value = "Reviews contracts."
+        result = refresh_agent_description_task(self.agent.id, self.user.id)
+        self.assertEqual(result, "Reviews contracts.")
+        regenerate.assert_called_once_with(self.agent, billing_user_id=self.user.id)
